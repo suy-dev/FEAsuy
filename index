@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolidCalc FEM 3D — Analisis elemen hingga solid di browser</title>
+<meta name="description" content="Solver FEM 3D linear statik (hex C3D8 / C3D8I) yang berjalan penuh di browser: mesh, tumpuan, beban, kontur tegangan von Mises, dan ekspor Abaqus .inp.">
+<meta name="color-scheme" content="dark">
+<style>
+:root{
+  --bg:#0a0b0d; --ink:#f3f4f6; --mute:#9ba1ab; --faint:#6b717b;
+  --glass:rgba(24,26,31,.62); --line:rgba(255,255,255,.09); --hi:rgba(255,255,255,.16);
+  --field:rgba(255,255,255,.06); --accent:#0a84ff; --ok:#30d158; --warn:#ffd60a; --bad:#ff453a;
+  --r:16px; --ease:cubic-bezier(.2,.8,.2,1);
+  font:100%/1.45 system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 90% at 50% 0%,#1b1e25 0%,var(--bg) 62%);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
+.skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:#fff;padding:.5rem .8rem;border-radius:10px;z-index:50}
+.skip:focus{left:8px}
+#stage{position:fixed;inset:0}
+#view{width:100%;height:100%;display:block;touch-action:none;outline:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);
+  border:1px solid var(--line);border-top-color:var(--hi);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+header{position:fixed;z-index:10;top:12px;left:12px;right:12px;display:flex;align-items:center;gap:.9rem;padding:.5rem .6rem .5rem 1rem;border-radius:999px}
+.brand{font-weight:650;letter-spacing:-.02em;font-size:1.02rem;white-space:nowrap}
+.brand small{color:var(--mute);font-weight:500;letter-spacing:0;margin-left:.45rem;font-size:.78rem}
+.seg{display:flex;gap:2px;background:var(--field);padding:3px;border-radius:999px;margin-inline:auto}
+.seg button{border:0;background:none;color:var(--mute);font:inherit;font-size:.82rem;padding:.38rem .8rem;border-radius:999px;cursor:pointer;transition:background .2s var(--ease),color .2s}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--ink)}
+.acts{display:flex;gap:.4rem}
+.btn{border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:.82rem;padding:.42rem .8rem;border-radius:999px;cursor:pointer;transition:transform .1s ease-out,background .2s}
+.btn:hover{background:rgba(255,255,255,.12)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.pri{background:var(--accent);border-color:transparent;font-weight:600;padding-inline:1.1rem}
+.btn.pri:hover{background:#2b95ff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{position:fixed;z-index:5;top:76px;bottom:12px;width:304px;border-radius:var(--r);overflow:auto;padding:.4rem .9rem 1rem;scrollbar-width:thin}
+#left{left:12px}#right{right:12px}
+h2{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0}
+details{border-bottom:1px solid var(--line);padding:.7rem 0}
+details:last-of-type{border-bottom:0}
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.55rem;border-radius:8px}
+summary::-webkit-details-marker{display:none}
+summary .n{width:1.35rem;height:1.35rem;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:.7rem;color:var(--ink);font-weight:600}
+summary::after{content:"";margin-left:auto;width:.42rem;height:.42rem;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(-45deg);transition:transform .25s var(--ease)}
+details[open]>summary::after{transform:rotate(45deg)}
+.body{padding-top:.7rem;display:grid;gap:.5rem}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+.row.two{grid-template-columns:1fr 1fr}
+.f{display:grid;gap:.2rem;font-size:.72rem;color:var(--mute)}
+.f span i{font-style:normal;color:var(--faint)}
+input[type=number],select{width:100%;font:inherit;font-size:.86rem;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:9px;padding:.4rem .5rem;min-height:2.1rem}
+input[type=number]:hover,select:hover{border-color:var(--line)}
+select option{background:#1b1d22}
+.chk{display:flex;align-items:center;gap:.5rem;font-size:.84rem;min-height:1.9rem;cursor:pointer}
+.chk input{width:1rem;height:1rem;accent-color:var(--accent)}
+.faces{display:grid;grid-template-columns:repeat(3,1fr);gap:.1rem .4rem}
+.note{font-size:.74rem;color:var(--mute);margin:0}
+.note b{color:var(--ink);font-weight:600}
+#status{font-size:.84rem;margin:.6rem 0 .2rem;min-height:1.3rem}
+#bar{height:3px;border-radius:3px;background:var(--field);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.legend{display:grid;grid-template-columns:18px 1fr;gap:0 .6rem;margin-top:.3rem}
+.legend .sw{display:flex;flex-direction:column;border-radius:5px;overflow:hidden;height:204px}
+.legend .sw i{flex:1}
+.legend .lv{display:flex;flex-direction:column;justify-content:space-between;height:204px;font-size:.72rem;font-variant-numeric:tabular-nums;color:var(--mute)}
+.legend .lv b{color:var(--ink);font-weight:600}
+dl{display:grid;grid-template-columns:1fr auto;gap:.28rem .8rem;margin:0;font-size:.82rem}
+dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.78rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:.28rem 0;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500}th:first-child,td:first-child{text-align:left}
+.formula{font:.72rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mute);white-space:pre-wrap;margin:.4rem 0 0}
+#conv{width:100%;height:90px;display:block;border-radius:8px;background:var(--field)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+#probe{position:fixed;z-index:20;pointer-events:none;padding:.45rem .65rem;border-radius:10px;font-size:.74rem;font-variant-numeric:tabular-nums;line-height:1.5;opacity:0;transition:opacity .15s;white-space:pre}
+#hint{position:fixed;z-index:4;left:50%;bottom:16px;transform:translateX(-50%);font-size:.74rem;color:var(--faint);text-align:center;pointer-events:none}
+dialog{max-width:min(640px,92vw);color:var(--ink);border-radius:20px;padding:1.4rem 1.5rem;background:rgba(26,28,33,.92)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h3{margin:.2rem 0 .6rem;font-size:1.25rem;letter-spacing:-.02em}
+dialog h4{margin:1rem 0 .3rem;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+dialog ul{margin:0;padding-left:1.1rem;font-size:.88rem}dialog li{margin:.2rem 0}
+dialog p{font-size:.88rem}
+@media (max-width:920px){
+  body{overflow:auto}
+  header{position:static;margin:10px;border-radius:22px;flex-wrap:wrap;justify-content:space-between}
+  .seg{order:3;width:100%;overflow:auto;margin:0}.seg button{flex:1;white-space:nowrap}
+  #stage{position:sticky;top:0;height:52vh;inset:auto;z-index:1}
+  .panel{position:relative;inset:auto;width:auto;margin:10px;z-index:2}
+  #hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-transparency:reduce){.glass{background:#17191d;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){.glass{background:#111;border-color:#fff}}
+</style>
+</head>
+<body>
+<a class="skip" href="#left">Lewati ke pengaturan model</a>
+
+<header class="glass">
+  <div class="brand">SolidCalc<small>FEM 3D · linear statik</small></div>
+  <div class="seg" role="group" aria-label="Contoh model">
+    <button type="button" data-preset="cant" aria-pressed="true">Kantilever</button>
+    <button type="button" data-preset="fixfix" aria-pressed="false">Jepit–jepit</button>
+    <button type="button" data-preset="col" aria-pressed="false">Aksial</button>
+    <button type="button" data-preset="lbr" aria-pressed="false">Braket L</button>
+  </div>
+  <div class="acts">
+    <button type="button" class="btn" id="btnAbout">Batasan</button>
+    <button type="button" class="btn pri" id="btnSolve">Solve</button>
+  </div>
+</header>
+
+<div id="stage"><canvas id="view" tabindex="0" aria-label="Tampilan 3D model. Seret untuk memutar, scroll untuk zoom. Semua angka hasil tersedia sebagai teks di panel Hasil."></canvas></div>
+
+<aside id="left" class="panel glass" aria-label="Pengaturan model">
+  <details open><summary><span class="n">1</span><h2>Geometri</h2></summary><div class="body">
+    <div class="row">
+      <label class="f"><span>L <i>(X) mm</i></span><input type="number" id="L" min="1" step="any"></label>
+      <label class="f"><span>B <i>(Y) mm</i></span><input type="number" id="B" min="1" step="any"></label>
+      <label class="f"><span>H <i>(Z) mm</i></span><input type="number" id="H" min="1" step="any"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="cutOn">Potong jadi bentuk L</label>
+    <div class="row two">
+      <label class="f"><span>Tebal kaki <i>% L</i></span><input type="number" id="cutA" min="5" max="95" step="1"></label>
+      <label class="f"><span>Tebal lengan <i>% H</i></span><input type="number" id="cutB" min="5" max="95" step="1"></label>
+    </div>
+  </div></details>
+
+  <details open><summary><span class="n">2</span><h2>Material</h2></summary><div class="body">
+    <label class="f"><span>Pustaka</span><select id="mat">
+      <option value="200000,0.3,7850,240">Baja BJ 37 (fy 240)</option>
+      <option value="200000,0.3,7850,345">Baja fy 345</option>
+      <option value="25743,0.2,2400,30">Beton fc′ 30 (elastis)</option>
+      <option value="69000,0.33,2700,240">Aluminium 6061-T6</option>
+      <option value="">Custom</option></select></label>
+    <div class="row two">
+      <label class="f"><span>E <i>MPa</i></span><input type="number" id="E" min="1" step="any"></label>
+      <label class="f"><span>ν <i>Poisson</i></span><input type="number" id="nu" min="0" max="0.49" step="0.01"></label>
+      <label class="f"><span>ρ <i>kg/m³</i></span><input type="number" id="rho" min="0" step="any"></label>
+      <label class="f"><span>fy <i>MPa</i></span><input type="number" id="fy" min="1" step="any"></label>
+    </div>
+  </div></details>
+
+  <details open><summary><span class="n">3</span><h2>Tumpuan jepit</h2></summary><div class="body">
+    <div class="faces" role="group" aria-label="Muka yang dijepit (U1=U2=U3=0)">
+      <label class="chk"><input type="checkbox" id="fix0">X−</label><label class="chk"><input type="checkbox" id="fix2">Y−</label><label class="chk"><input type="checkbox" id="fix4">Z−</label>
+      <label class="chk"><input type="checkbox" id="fix1">X+</label><label class="chk"><input type="checkbox" id="fix3">Y+</label><label class="chk"><input type="checkbox" id="fix5">Z+</label>
+    </div>
+    <p class="note">Semua node di muka terpilih: U1 = U2 = U3 = 0.</p>
+  </div></details>
+
+  <details open><summary><span class="n">4</span><h2>Beban</h2></summary><div class="body">
+    <label class="f"><span>Muka yang dibebani</span><select id="loadFace">
+      <option value="0">X−</option><option value="1">X+</option><option value="2">Y−</option><option value="3">Y+</option><option value="4">Z−</option><option value="5">Z+</option></select></label>
+    <div class="row">
+      <label class="f"><span>Fx <i>kN</i></span><input type="number" id="Fx" step="any"></label>
+      <label class="f"><span>Fy <i>kN</i></span><input type="number" id="Fy" step="any"></label>
+      <label class="f"><span>Fz <i>kN</i></span><input type="number" id="Fz" step="any"></label>
+    </div>
+    <p class="note">Gaya total, disebar merata di muka itu (traksi = F / A).</p>
+    <label class="chk"><input type="checkbox" id="grav">Berat sendiri (g = 9,81 m/s², arah −Z)</label>
+  </div></details>
+
+  <details open><summary><span class="n">5</span><h2>Mesh &amp; elemen</h2></summary><div class="body">
+    <div class="row">
+      <label class="f"><span>nx</span><input type="number" id="nx" min="1" max="200" step="1"></label>
+      <label class="f"><span>ny</span><input type="number" id="ny" min="1" max="60" step="1"></label>
+      <label class="f"><span>nz</span><input type="number" id="nz" min="1" max="60" step="1"></label>
+    </div>
+    <label class="f"><span>Tipe elemen</span><select id="elem">
+      <option value="C3D8I">C3D8I — hex 8 node + incompatible modes</option>
+      <option value="C3D8">C3D8 — hex 8 node, integrasi penuh</option></select></label>
+    <p class="note" id="meshInfo" aria-live="polite"></p>
+  </div></details>
+</aside>
+
+<aside id="right" class="panel glass" aria-label="Hasil analisis">
+  <div style="padding:.7rem 0 .8rem;border-bottom:1px solid var(--line)">
+    <h2>Solver</h2>
+    <p id="status" role="status" aria-live="polite">Model siap. Tekan Solve.</p>
+    <div id="bar" aria-hidden="true"><i></i></div>
+  </div>
+
+  <details open><summary><h2>Kontur</h2></summary><div class="body">
+    <label class="f"><span>Besaran</span><select id="field" disabled>
+      <option value="S">S, Mises (MPa)</option><option value="U">U, magnitude (mm)</option>
+      <option value="U1">U1 (mm)</option><option value="U2">U2 (mm)</option><option value="U3">U3 (mm)</option>
+      <option value="S11">S11 (MPa)</option><option value="S22">S22 (MPa)</option><option value="S33">S33 (MPa)</option>
+      <option value="S12">S12 (MPa)</option><option value="S23">S23 (MPa)</option><option value="S13">S13 (MPa)</option>
+      <option value="SF">Rasio fy / S Mises</option></select></label>
+    <label class="f"><span>Peta warna</span><select id="cmap"><option value="rainbow">Rainbow (gaya Abaqus)</option><option value="viridis">Viridis (ramah buta warna)</option></select></label>
+    <div class="legend" id="legend" aria-hidden="true"><div class="sw"></div><div class="lv"></div></div>
+    <label class="f"><span>Skala deformasi: <b id="scLbl" style="color:var(--ink)">—</b></span><input type="range" id="sc" min="0" max="3" step="0.01" value="1" disabled></label>
+  </div></details>
+
+  <details open><summary><h2>Ringkasan</h2></summary><div class="body">
+    <dl id="stats"><dt>Hasil</dt><dd>belum ada</dd></dl>
+  </div></details>
+
+  <details open id="theoryBox" hidden><summary><h2>Cek vs hitungan tangan</h2></summary><div class="body">
+    <table><thead><tr><th scope="col">Besaran</th><th scope="col">FEM</th><th scope="col">Teori</th><th scope="col">Δ</th></tr></thead><tbody id="theory"></tbody></table>
+    <pre class="formula" id="formula"></pre>
+  </div></details>
+
+  <details open><summary><h2>Konvergensi PCG</h2></summary><div class="body">
+    <canvas id="conv" width="560" height="180" aria-label="Grafik residual relatif terhadap iterasi (skala log)"></canvas>
+  </div></details>
+
+  <details open><summary><h2>Ekspor</h2></summary><div class="body">
+    <div class="row two">
+      <button type="button" class="btn" id="btnInp">Abaqus .inp</button>
+      <button type="button" class="btn" id="btnCsv" disabled>Hasil .csv</button>
+    </div>
+    <p class="note">File .inp memuat model yang sama (node, elemen, material, BC, CLOAD) supaya bisa dicek silang di Abaqus/CalculiX.</p>
+  </div></details>
+</aside>
+
+<div id="probe" class="glass" aria-hidden="true"></div>
+<p id="hint">Seret: putar · Scroll: zoom · Klik kanan: geser · X merah, Y hijau, Z biru (atas)</p>
+
+<dialog id="about" class="glass" aria-labelledby="abT">
+  <h3 id="abT">Apa yang bisa dan belum bisa</h3>
+  <p>Ini solver FEM solid 3D sungguhan, tapi cakupannya jauh lebih sempit dari Abaqus atau ANSYS. Pakai untuk belajar, cek cepat, dan pra-desain. Bukan pengganti perangkat lunak tervalidasi atau penilaian insinyur.</p>
+  <h4>Yang dihitung</h4>
+  <ul>
+    <li>Linear statik, deformasi kecil, material elastis isotropik.</li>
+    <li>Elemen hex 8 node: C3D8 (integrasi penuh 2×2×2) dan C3D8I (incompatible modes, kondensasi statik) untuk lentur.</li>
+    <li>Solver PCG (prekondisi Jacobi), matrix-free elemen-per-elemen, di Web Worker.</li>
+    <li>Tegangan dievaluasi di sudut elemen lalu dirata-rata per node.</li>
+  </ul>
+  <h4>Belum ada</h4>
+  <ul>
+    <li>Plastisitas, kontak, deformasi besar, tekuk, dinamik/modal, termal, fatik.</li>
+    <li>Impor CAD dan mesh tak terstruktur (tet/hex bebas). Geometri sekarang: balok dan bentuk L.</li>
+    <li>Cek kode desain. Rasio fy/S Mises hanya perbandingan angka, bukan pemeriksaan SNI 1729 atau AISC 360.</li>
+  </ul>
+  <h4>Cek sebelum percaya hasil</h4>
+  <ul>
+    <li>ΣReaksi = −ΣBeban (lihat Ringkasan).</li>
+    <li>Haluskan mesh, lihat apakah hasil berhenti berubah.</li>
+    <li>Puncak tegangan di tepi jepitan dan sudut dalam bentuk L itu singular: makin halus mesh, makin naik. Baca tegangan agak jauh dari situ.</li>
+    <li>Minimal 3–4 elemen di arah tebal untuk lentur.</li>
+  </ul>
+  <form method="dialog" style="margin-top:1.1rem;text-align:right"><button class="btn pri">Tutup</button></form>
+</dialog>
+
+<script id="fem-core">
+/* SolidCalc FEM 3D core — linear static, hex8 (C3D8 / C3D8I), units: N, mm, MPa */
+var FEM = (function () {
+  'use strict';
+  var SG = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+  // face f: 0 X-, 1 X+, 2 Y-, 3 Y+, 4 Z-, 5 Z+ ; local node ids (outward CCW)
+  var FACES = [[0,4,7,3],[1,2,6,5],[0,1,5,4],[3,7,6,2],[0,3,2,1],[4,5,6,7]];
+  var NB = [[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]];
+
+  function buildMesh(m) {
+    var nx = m.nx, ny = m.ny, nz = m.nz, nnx = nx + 1, nny = ny + 1, nnz = nz + 1;
+    var nn = nnx * nny * nnz, dx = m.L / nx, dy = m.B / ny, dz = m.H / nz;
+    var X = new Float64Array(nn * 3), n = 0, i, j, k;
+    for (k = 0; k < nnz; k++) for (j = 0; j < nny; j++) for (i = 0; i < nnx; i++) {
+      X[n++] = i * dx; X[n++] = j * dy; X[n++] = k * dz;
+    }
+    var active = new Uint8Array(nx * ny * nz), nel = 0;
+    for (k = 0; k < nz; k++) for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+      var on = 1;
+      if (m.cut && m.cut.on && (i + 0.5) * dx > m.cut.a * m.L && (k + 0.5) * dz > m.cut.b * m.H) on = 0;
+      active[i + nx * (j + ny * k)] = on; nel += on;
+    }
+    var conn = new Int32Array(nel * 8), eijk = new Int32Array(nel * 3), e = 0;
+    var used = new Uint8Array(nn);
+    for (k = 0; k < nz; k++) for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+      if (!active[i + nx * (j + ny * k)]) continue;
+      for (var c = 0; c < 8; c++) {
+        var id = (i + (SG[c][0] + 1) / 2) + nnx * ((j + (SG[c][1] + 1) / 2) + nny * (k + (SG[c][2] + 1) / 2));
+        conn[e * 8 + c] = id; used[id] = 1;
+      }
+      eijk[e * 3] = i; eijk[e * 3 + 1] = j; eijk[e * 3 + 2] = k; e++;
+    }
+    function isOn(i, j, k) { return i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && active[i + nx * (j + ny * k)] === 1; }
+    // surface quads + boundary-box face sets
+    var quads = [], faceQuads = [[], [], [], [], [], []];
+    var lim = [0, nx - 1, 0, ny - 1, 0, nz - 1];
+    for (e = 0; e < nel; e++) {
+      i = eijk[e * 3]; j = eijk[e * 3 + 1]; k = eijk[e * 3 + 2];
+      for (var f = 0; f < 6; f++) {
+        if (isOn(i + NB[f][0], j + NB[f][1], k + NB[f][2])) continue;
+        var q = [conn[e * 8 + FACES[f][0]], conn[e * 8 + FACES[f][1]], conn[e * 8 + FACES[f][2]], conn[e * 8 + FACES[f][3]]];
+        quads.push(q[0], q[1], q[2], q[3]);
+        var idx = f < 2 ? i : f < 4 ? j : k;
+        if (idx === lim[f]) faceQuads[f].push(q[0], q[1], q[2], q[3]);
+      }
+    }
+    var fArea = [dy * dz, dy * dz, dx * dz, dx * dz, dx * dy, dx * dy];
+    return { nn: nn, nel: nel, X: X, conn: conn, used: used, quads: quads, faceQuads: faceQuads, fArea: fArea,
+      dx: dx, dy: dy, dz: dz, nnx: nnx, nny: nny, nnz: nnz };
+  }
+
+  function cols(M, ncol, col, g) { // strain columns for a vector shape fn with gradient g
+    M[0 * ncol + col] = g[0]; M[3 * ncol + col] = g[1]; M[5 * ncol + col] = g[2];
+    M[1 * ncol + col + 1] = g[1]; M[3 * ncol + col + 1] = g[0]; M[4 * ncol + col + 1] = g[2];
+    M[2 * ncol + col + 2] = g[2]; M[4 * ncol + col + 2] = g[1]; M[5 * ncol + col + 2] = g[0];
+  }
+  function Bmat(p, d) {
+    var B = new Float64Array(6 * 24);
+    for (var a = 0; a < 8; a++) {
+      var s = SG[a];
+      cols(B, 24, 3 * a, [s[0] * (1 + s[1] * p[1]) * (1 + s[2] * p[2]) / 8 * 2 / d[0],
+        s[1] * (1 + s[0] * p[0]) * (1 + s[2] * p[2]) / 8 * 2 / d[1],
+        s[2] * (1 + s[0] * p[0]) * (1 + s[1] * p[1]) / 8 * 2 / d[2]]);
+    }
+    return B;
+  }
+  function Gmat(p, d) { // incompatible modes 1-xi^2, 1-eta^2, 1-zeta^2
+    var G = new Float64Array(6 * 9);
+    for (var mo = 0; mo < 3; mo++) { var g = [0, 0, 0]; g[mo] = -2 * p[mo] * 2 / d[mo]; cols(G, 9, 3 * mo, g); }
+    return G;
+  }
+  function Dmat(E, nu) {
+    var D = new Float64Array(36), c = E / ((1 + nu) * (1 - 2 * nu));
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) D[i * 6 + j] = c * (i === j ? 1 - nu : nu);
+    for (i = 3; i < 6; i++) D[i * 6 + i] = c * (1 - 2 * nu) / 2;
+    return D;
+  }
+  function mul(A, ar, ac, B, bc) { // A(ar x ac) * B(ac x bc)
+    var C = new Float64Array(ar * bc);
+    for (var i = 0; i < ar; i++) for (var k = 0; k < ac; k++) { var a = A[i * ac + k]; if (a === 0) continue; for (var j = 0; j < bc; j++) C[i * bc + j] += a * B[k * bc + j]; }
+    return C;
+  }
+  function tr(A, r, c) { var T = new Float64Array(r * c); for (var i = 0; i < r; i++) for (var j = 0; j < c; j++) T[j * r + i] = A[i * c + j]; return T; }
+  function inv(A, n) {
+    var M = new Float64Array(A), I = new Float64Array(n * n), i, j, k;
+    for (i = 0; i < n; i++) I[i * n + i] = 1;
+    for (i = 0; i < n; i++) {
+      var p = i; for (k = i + 1; k < n; k++) if (Math.abs(M[k * n + i]) > Math.abs(M[p * n + i])) p = k;
+      if (p !== i) for (j = 0; j < n; j++) { var t = M[i * n + j]; M[i * n + j] = M[p * n + j]; M[p * n + j] = t; t = I[i * n + j]; I[i * n + j] = I[p * n + j]; I[p * n + j] = t; }
+      var d = M[i * n + i]; for (j = 0; j < n; j++) { M[i * n + j] /= d; I[i * n + j] /= d; }
+      for (k = 0; k < n; k++) if (k !== i) { var fct = M[k * n + i]; if (fct !== 0) for (j = 0; j < n; j++) { M[k * n + j] -= fct * M[i * n + j]; I[k * n + j] -= fct * I[i * n + j]; } }
+    }
+    return I;
+  }
+
+  function element(d, E, nu, incompat) {
+    var D = Dmat(E, nu), g = 1 / Math.sqrt(3), detJ = d[0] * d[1] * d[2] / 8;
+    var Kuu = new Float64Array(576), Kaa = new Float64Array(81), Kau = new Float64Array(9 * 24), i;
+    for (var q = 0; q < 8; q++) {
+      var p = [SG[q][0] * g, SG[q][1] * g, SG[q][2] * g];
+      var B = Bmat(p, d), DB = mul(D, 6, 6, B, 24), k1 = mul(tr(B, 6, 24), 24, 6, DB, 24);
+      for (i = 0; i < 576; i++) Kuu[i] += k1[i] * detJ;
+      if (incompat) {
+        var G = Gmat(p, d), Gt = tr(G, 6, 9), k2 = mul(Gt, 9, 6, mul(D, 6, 6, G, 9), 9), k3 = mul(Gt, 9, 6, DB, 24);
+        for (i = 0; i < 81; i++) Kaa[i] += k2[i] * detJ;
+        for (i = 0; i < 216; i++) Kau[i] += k3[i] * detJ;
+      }
+    }
+    var T = null, Ke = Kuu;
+    if (incompat) {
+      T = mul(inv(Kaa, 9), 9, 9, Kau, 24); // alpha = -T u
+      var c = mul(tr(Kau, 9, 24), 24, 9, T, 24);
+      Ke = new Float64Array(576); for (i = 0; i < 576; i++) Ke[i] = Kuu[i] - c[i];
+    }
+    // stress recovery at the 8 corners: sigma = D (B - G T) u
+    var SB = [];
+    for (var cnr = 0; cnr < 8; cnr++) {
+      var Bn = Bmat(SG[cnr], d);
+      if (incompat) { var GT = mul(Gmat(SG[cnr], d), 6, 9, T, 24); for (i = 0; i < 144; i++) Bn[i] -= GT[i]; }
+      SB.push(mul(D, 6, 6, Bn, 24));
+    }
+    return { Ke: Ke, SB: SB };
+  }
+
+  function solve(m, progress) {
+    var t0 = Date.now(), mesh = buildMesh(m), nn = mesh.nn, nel = mesh.nel, conn = mesh.conn, nd = nn * 3;
+    var el = element([mesh.dx, mesh.dy, mesh.dz], m.E, m.nu, m.elem === 'C3D8I'), Ke = el.Ke;
+    var i, e, a, b, c, n;
+    // loads
+    var f = new Float64Array(nd);
+    var fq = mesh.faceQuads[m.loadFace];
+    if (fq.length && (m.F[0] || m.F[1] || m.F[2])) {
+      var nq = fq.length / 4;
+      for (i = 0; i < fq.length; i++) for (c = 0; c < 3; c++) f[fq[i] * 3 + c] += m.F[c] / nq / 4;
+    }
+    if (m.gravity) { var w = m.rho * 9.81e-9 * mesh.dx * mesh.dy * mesh.dz / 8; for (i = 0; i < nel * 8; i++) f[conn[i] * 3 + 2] -= w; }
+    var fsum = [0, 0, 0]; for (i = 0; i < nd; i++) fsum[i % 3] += f[i];
+    // supports
+    var fixed = new Uint8Array(nd), nfix = 0;
+    for (var fc = 0; fc < 6; fc++) if (m.fix[fc]) { var q = mesh.faceQuads[fc]; for (i = 0; i < q.length; i++) for (c = 0; c < 3; c++) fixed[q[i] * 3 + c] = 1; }
+    for (n = 0; n < nn; n++) if (!mesh.used[n]) fixed[n * 3] = fixed[n * 3 + 1] = fixed[n * 3 + 2] = 1;
+    var nfree = 0; for (i = 0; i < nd; i++) { if (fixed[i]) nfix++; else nfree++; }
+    var nsup = 0; for (n = 0; n < nn; n++) if (mesh.used[n] && fixed[n * 3]) nsup++;
+    if (nsup < 3) return { error: 'Model belum ditumpu (rigid body motion). Pilih minimal satu muka tumpuan.' };
+
+    var ue = new Float64Array(24), dofs = new Int32Array(24);
+    function matvec(x, y, mask) {
+      y.fill(0);
+      for (var e = 0; e < nel; e++) {
+        var a, b, o = e * 8;
+        for (a = 0; a < 8; a++) { var nid = conn[o + a] * 3; dofs[3 * a] = nid; dofs[3 * a + 1] = nid + 1; dofs[3 * a + 2] = nid + 2; ue[3 * a] = x[nid]; ue[3 * a + 1] = x[nid + 1]; ue[3 * a + 2] = x[nid + 2]; }
+        for (a = 0; a < 24; a++) { var s = 0, r = a * 24; for (b = 0; b < 24; b++) s += Ke[r + b] * ue[b]; y[dofs[a]] += s; }
+      }
+      if (mask) for (var i = 0; i < nd; i++) if (fixed[i]) y[i] = 0;
+    }
+    var diag = new Float64Array(nd);
+    for (e = 0; e < nel; e++) for (a = 0; a < 8; a++) for (c = 0; c < 3; c++) diag[conn[e * 8 + a] * 3 + c] += Ke[(3 * a + c) * 25];
+    var u = new Float64Array(nd), r = new Float64Array(nd), z = new Float64Array(nd), p = new Float64Array(nd), Ap = new Float64Array(nd);
+    var bn = 0; for (i = 0; i < nd; i++) { r[i] = fixed[i] ? 0 : f[i]; bn += r[i] * r[i]; }
+    bn = Math.sqrt(bn);
+    var hist = [], it = 0, res = 1, tol = m.tol || 1e-8, maxIt = m.maxIter || 30000;
+    if (bn > 0) {
+      var rz = 0; for (i = 0; i < nd; i++) if (!fixed[i]) { z[i] = r[i] / diag[i]; p[i] = z[i]; rz += r[i] * z[i]; }
+      for (it = 1; it <= maxIt; it++) {
+        matvec(p, Ap, true);
+        var pAp = 0; for (i = 0; i < nd; i++) pAp += p[i] * Ap[i];
+        var al = rz / pAp, rn = 0;
+        for (i = 0; i < nd; i++) { u[i] += al * p[i]; r[i] -= al * Ap[i]; rn += r[i] * r[i]; }
+        res = Math.sqrt(rn) / bn;
+        if (it % 10 === 0 || res < tol) { hist.push(it, res); if (progress && it % 50 === 0) progress({ it: it, res: res }); }
+        if (res < tol) break;
+        var rz2 = 0; for (i = 0; i < nd; i++) if (!fixed[i]) { z[i] = r[i] / diag[i]; rz2 += r[i] * z[i]; }
+        var be = rz2 / rz; rz = rz2;
+        for (i = 0; i < nd; i++) p[i] = z[i] + be * p[i];
+      }
+    }
+    // reactions
+    matvec(u, Ap, false);
+    var R = [0, 0, 0]; for (i = 0; i < nd; i++) if (fixed[i]) R[i % 3] += Ap[i] - f[i];
+    // nodal stresses (corner evaluation, nodal averaging)
+    var S = new Float64Array(nn * 6), cnt = new Uint16Array(nn);
+    for (e = 0; e < nel; e++) {
+      for (a = 0; a < 8; a++) { n = conn[e * 8 + a] * 3; ue[3 * a] = u[n]; ue[3 * a + 1] = u[n + 1]; ue[3 * a + 2] = u[n + 2]; }
+      for (c = 0; c < 8; c++) {
+        var SBc = el.SB[c]; n = conn[e * 8 + c];
+        for (a = 0; a < 6; a++) { var s = 0, ro = a * 24; for (b = 0; b < 24; b++) s += SBc[ro + b] * ue[b]; S[n * 6 + a] += s; }
+        cnt[n]++;
+      }
+    }
+    var vm = new Float64Array(nn);
+    for (n = 0; n < nn; n++) {
+      if (!cnt[n]) continue;
+      for (a = 0; a < 6; a++) S[n * 6 + a] /= cnt[n];
+      var sx = S[n * 6], sy = S[n * 6 + 1], sz = S[n * 6 + 2], xy = S[n * 6 + 3], yz = S[n * 6 + 4], zx = S[n * 6 + 5];
+      vm[n] = Math.sqrt(0.5 * ((sx - sy) * (sx - sy) + (sy - sz) * (sy - sz) + (sz - sx) * (sz - sx)) + 3 * (xy * xy + yz * yz + zx * zx));
+    }
+    return { u: u, S: S, vm: vm, f: f, fixed: fixed, R: R, fsum: fsum, it: Math.min(it, maxIt), res: res, converged: res < tol || bn === 0,
+      hist: hist, nfree: nfree, nel: nel, ms: Date.now() - t0 };
+  }
+  return { buildMesh: buildMesh, solve: solve };
+})();
+
+</script>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NUM = ['L','B','H','cutA','cutB','E','nu','rho','fy','Fx','Fy','Fz','nx','ny','nz'];
+const PRESETS = {
+  cant:  {L:2000,B:150,H:300,cutOn:0,cutA:25,cutB:25,fix:[1,0,0,0,0,0],loadFace:1,F:[0,0,-50],grav:0,nx:40,ny:4,nz:8},
+  fixfix:{L:2000,B:150,H:300,cutOn:0,cutA:25,cutB:25,fix:[1,1,0,0,0,0],loadFace:5,F:[0,0,-200],grav:0,nx:40,ny:4,nz:8},
+  col:   {L:1500,B:200,H:200,cutOn:0,cutA:25,cutB:25,fix:[1,0,0,0,0,0],loadFace:1,F:[-500,0,0],grav:0,nx:30,ny:6,nz:6},
+  lbr:   {L:600,B:100,H:600,cutOn:1,cutA:25,cutB:25,fix:[0,0,0,0,0,1],loadFace:1,F:[0,0,-20],grav:0,nx:24,ny:4,nz:24}
+};
+const MAX_EL = 80000;
+let mesh = null, result = null, model = null, busy = false, worker = null;
+
+/* ---------- model I/O ---------- */
+function applyPreset(k) {
+  const p = PRESETS[k];
+  ['L','B','H','cutA','cutB','nx','ny','nz'].forEach(id => $(id).value = p[id]);
+  $('cutOn').checked = !!p.cutOn; $('grav').checked = !!p.grav;
+  p.fix.forEach((v, i) => $('fix' + i).checked = !!v);
+  $('loadFace').value = p.loadFace; $('Fx').value = p.F[0]; $('Fy').value = p.F[1]; $('Fz').value = p.F[2];
+  document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', b.dataset.preset === k));
+  rebuild(true);
+}
+function applyMat() {
+  const v = $('mat').value; if (!v) return;
+  const a = v.split(','); $('E').value = a[0]; $('nu').value = a[1]; $('rho').value = a[2]; $('fy').value = a[3];
+}
+function readModel() {
+  const v = {}; NUM.forEach(id => v[id] = parseFloat($(id).value));
+  for (const id of NUM) if (!isFinite(v[id])) return { error: 'Isi semua angka dulu (' + id + ' kosong).' };
+  if (v.L <= 0 || v.B <= 0 || v.H <= 0 || v.E <= 0) return { error: 'L, B, H dan E harus > 0.' };
+  if (v.nu < 0 || v.nu >= 0.5) return { error: 'ν harus di antara 0 dan 0,49.' };
+  const ci = (x, hi) => Math.max(1, Math.min(hi, Math.round(x)));
+  return { L: v.L, B: v.B, H: v.H, nx: ci(v.nx, 200), ny: ci(v.ny, 60), nz: ci(v.nz, 60), E: v.E, nu: v.nu, rho: v.rho, fy: v.fy,
+    elem: $('elem').value, fix: [0,1,2,3,4,5].map(i => $('fix' + i).checked ? 1 : 0), loadFace: +$('loadFace').value,
+    F: [v.Fx * 1e3, v.Fy * 1e3, v.Fz * 1e3], gravity: $('grav').checked,
+    cut: { on: $('cutOn').checked, a: Math.min(.95, Math.max(.05, v.cutA / 100)), b: Math.min(.95, Math.max(.05, v.cutB / 100)) } };
+}
+const fmt = v => { if (v === 0) return '0'; const a = Math.abs(v); return (a < 1e-3 || a >= 1e5) ? v.toExponential(2) : String(+v.toPrecision(4)); };
+
+/* ---------- three.js scene ---------- */
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 1e6); camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .12;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.3); scene.add(sun);
+const group = new THREE.Group(); scene.add(group);
+const matSurf = new THREE.MeshStandardMaterial({ color: 0x8d95a3, roughness: .85, metalness: 0, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const matEdge = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: .32 });
+const matFix = new THREE.PointsMaterial({ color: 0xff9f0a, size: 5, sizeAttenuation: false });
+let surf = null, edges = null, pos = null, uvA = null, diag = 1, tex = null;
+let anim = 1, vel = 0, scale = 0, autoScale = 1, dirty = true;
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas.parentElement);
+
+function buildScene(fit) {
+  group.clear(); if (surf) { surf.geometry.dispose(); edges.geometry.dispose(); }
+  const X = mesh.X, nn = mesh.nn, q = mesh.quads;
+  pos = new THREE.BufferAttribute(new Float32Array(X), 3);
+  uvA = new THREE.BufferAttribute(new Float32Array(nn * 2).fill(.5), 2);
+  const tri = new Uint32Array(q.length / 4 * 6), set = new Set(), ln = [];
+  for (let i = 0, t = 0; i < q.length; i += 4) {
+    tri[t++] = q[i]; tri[t++] = q[i + 1]; tri[t++] = q[i + 2]; tri[t++] = q[i]; tri[t++] = q[i + 2]; tri[t++] = q[i + 3];
+    for (let e = 0; e < 4; e++) { const a = q[i + e], b = q[i + (e + 1) % 4], k = a < b ? a * nn + b : b * nn + a; if (!set.has(k)) { set.add(k); ln.push(a, b); } }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('uv', uvA); g.setIndex(new THREE.BufferAttribute(tri, 1));
+  surf = new THREE.Mesh(g, matSurf); group.add(surf);
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', pos); ge.setIndex(new THREE.BufferAttribute(new Uint32Array(ln), 1));
+  edges = new THREE.LineSegments(ge, matEdge); group.add(edges);
+  matEdge.opacity = mesh.nel > 20000 ? .14 : .32;
+  diag = Math.hypot(model.L, model.B, model.H);
+  // supports
+  const fs = new Set(); model.fix.forEach((on, f) => { if (on) mesh.faceQuads[f].forEach(n => fs.add(n)); });
+  if (fs.size) { const a = new Float32Array(fs.size * 3); let i = 0; fs.forEach(n => { a[i++] = X[n * 3]; a[i++] = X[n * 3 + 1]; a[i++] = X[n * 3 + 2]; });
+    const gp = new THREE.BufferGeometry(); gp.setAttribute('position', new THREE.BufferAttribute(a, 3)); group.add(new THREE.Points(gp, matFix)); }
+  // load arrow
+  const F = new THREE.Vector3(...model.F), fq = mesh.faceQuads[model.loadFace];
+  if (F.length() > 0 && fq.length) {
+    const c = new THREE.Vector3(); fq.forEach(n => c.add(new THREE.Vector3(X[n * 3], X[n * 3 + 1], X[n * 3 + 2]))); c.divideScalar(fq.length);
+    const d = F.clone().normalize(), len = diag * .16;
+    group.add(new THREE.ArrowHelper(d, c.clone().addScaledVector(d, -len), len, 0x64d2ff, len * .3, len * .14));
+  }
+  const ax = new THREE.AxesHelper(diag * .1); ax.position.set(-diag * .05, -diag * .05, 0); group.add(ax);
+  const grid = new THREE.GridHelper(diag * 3, 30, 0x3a3f48, 0x23262c); grid.rotation.x = Math.PI / 2; grid.position.set(model.L / 2, model.B / 2, -diag * .002 - 1e-3); group.add(grid);
+  if (fit) {
+    const c = new THREE.Vector3(model.L / 2, model.B / 2, model.H / 2);
+    controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(.75, -1.5, .7).normalize().multiplyScalar(diag * 2.3));
+    camera.near = diag / 200; camera.far = diag * 40; camera.updateProjectionMatrix();
+  }
+  dirty = true;
+}
+function updatePos() {
+  const a = pos.array, X = mesh.X, s = result ? scale * anim : 0, u = result && result.u;
+  if (u) for (let i = 0; i < a.length; i++) a[i] = X[i] + s * u[i]; else a.set(X);
+  pos.needsUpdate = true;
+}
+function tick() {
+  requestAnimationFrame(tick);
+  if (anim !== 1 || vel !== 0) {
+    const w = 11, dt = 1 / 60; vel += (w * w * (1 - anim) - 2 * w * vel) * dt; anim += vel * dt;
+    if (Math.abs(1 - anim) < 1e-4 && Math.abs(vel) < 1e-3) { anim = 1; vel = 0; }
+    dirty = true;
+  }
+  if (dirty && pos) { updatePos(); if (anim === 1) { surf.geometry.computeBoundingSphere(); surf.geometry.computeBoundingBox(); } dirty = false; }
+  controls.update(); sun.position.copy(camera.position);
+  renderer.render(scene, camera);
+}
+
+/* ---------- colour maps & contour ---------- */
+const NB = 12, VIR = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+function colour(t, map) {
+  if (map === 'viridis') { const x = t * 4, i = Math.min(3, Math.floor(x)), f = x - i; return VIR[i].map((c, k) => Math.round(c + (VIR[i + 1][k] - c) * f)); }
+  const c = new THREE.Color().setHSL((1 - t) * 2 / 3, 1, .5); return [c.r, c.g, c.b].map(v => Math.round(Math.pow(v, 1 / 2.2) * 255));
+}
+function fieldValue(n, key) {
+  const r = result, u = r.u, S = r.S;
+  switch (key) {
+    case 'U': return Math.hypot(u[n * 3], u[n * 3 + 1], u[n * 3 + 2]);
+    case 'U1': return u[n * 3]; case 'U2': return u[n * 3 + 1]; case 'U3': return u[n * 3 + 2];
+    case 'S': return r.vm[n];
+    case 'S11': return S[n * 6]; case 'S22': return S[n * 6 + 1]; case 'S33': return S[n * 6 + 2];
+    case 'S12': return S[n * 6 + 3]; case 'S23': return S[n * 6 + 4]; case 'S13': return S[n * 6 + 5];
+    case 'SF': return Math.min(10, model.fy / Math.max(r.vm[n], 1e-12));
+  }
+}
+function paint() {
+  const sw = $('legend').children[0], lv = $('legend').children[1];
+  if (!result) { matSurf.map = null; matSurf.color.set(0x8d95a3); matSurf.needsUpdate = true; sw.innerHTML = ''; lv.innerHTML = '<span>Jalankan Solve untuk melihat kontur.</span>'; return; }
+  const key = $('field').value, map = $('cmap').value, nn = mesh.nn, a = uvA.array;
+  let lo = Infinity, hi = -Infinity; const val = new Float64Array(nn);
+  for (let n = 0; n < nn; n++) if (mesh.used[n]) { const v = val[n] = fieldValue(n, key); if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = hi - lo || 1;
+  for (let n = 0; n < nn; n++) a[n * 2] = Math.min(.999, Math.max(.001, (val[n] - lo) / span));
+  uvA.needsUpdate = true;
+  const data = new Uint8Array(NB * 4); let html = '';
+  for (let b = 0; b < NB; b++) { const c = colour(b / (NB - 1), map); data.set([c[0], c[1], c[2], 255], b * 4); html = `<i style="background:rgb(${c})"></i>` + html; }
+  if (tex) tex.dispose();
+  tex = new THREE.DataTexture(data, NB, 1, THREE.RGBAFormat); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+  matSurf.map = tex; matSurf.color.set(0xffffff); matSurf.needsUpdate = true;
+  sw.innerHTML = html;
+  let l = ''; for (let i = 6; i >= 0; i--) { const v = lo + span * i / 6; l += (i === 6 || i === 0) ? `<b>${fmt(v)}</b>` : `<span>${fmt(v)}</span>`; }
+  lv.innerHTML = l;
+}
+
+/* ---------- rebuild / solve ---------- */
+let tmr = 0;
+function rebuild(fit) {
+  clearTimeout(tmr); tmr = setTimeout(() => {
+    const m = readModel(); result = null; setResultUI(false);
+    if (m.error) { $('meshInfo').textContent = m.error; return; }
+    const nel0 = m.nx * m.ny * m.nz;
+    if (nel0 > MAX_EL) { $('meshInfo').textContent = `Terlalu besar: ${nel0.toLocaleString('id')} elemen (batas ${MAX_EL.toLocaleString('id')}). Kecilkan nx/ny/nz.`; $('btnSolve').disabled = true; return; }
+    $('btnSolve').disabled = busy; model = m; mesh = FEM.buildMesh(m);
+    let used = 0; for (let n = 0; n < mesh.nn; n++) used += mesh.used[n];
+    const ar = Math.max(mesh.dx, mesh.dy, mesh.dz) / Math.min(mesh.dx, mesh.dy, mesh.dz);
+    $('meshInfo').innerHTML = `<b>${mesh.nel.toLocaleString('id')}</b> elemen · <b>${used.toLocaleString('id')}</b> node · <b>${(used * 3).toLocaleString('id')}</b> DOF<br>Ukuran ${fmt(mesh.dx)} × ${fmt(mesh.dy)} × ${fmt(mesh.dz)} mm · rasio aspek ${ar.toFixed(1)}${ar > 5 ? ' <span class="warn">(&gt; 5, kurang baik)</span>' : ''}`;
+    buildScene(fit); paint(); $('status').textContent = 'Model siap. Tekan Solve.'; $('bar').firstElementChild.style.width = '0';
+  }, fit ? 0 : 140);
+}
+function setResultUI(on) {
+  $('field').disabled = $('sc').disabled = $('btnCsv').disabled = !on;
+  if (!on) { $('stats').innerHTML = '<dt>Hasil</dt><dd>belum ada</dd>'; $('theoryBox').hidden = true; $('scLbl').textContent = '—'; drawConv(null); $('probe').style.opacity = 0; }
+}
+function solve() {
+  if (busy || !model) return; const m = readModel(); if (m.error) { $('status').textContent = m.error; return; }
+  busy = true; $('btnSolve').disabled = true; $('btnSolve').textContent = 'Menghitung…'; $('status').textContent = 'Merakit elemen dan memulai PCG…';
+  const done = r => {
+    busy = false; $('btnSolve').disabled = false; $('btnSolve').textContent = 'Solve'; $('bar').firstElementChild.style.width = '100%';
+    if (r.error) { $('status').innerHTML = `<span class="bad">${r.error}</span>`; return; }
+    result = r; let um = 0; for (let n = 0; n < mesh.nn; n++) um = Math.max(um, Math.hypot(r.u[n * 3], r.u[n * 3 + 1], r.u[n * 3 + 2]));
+    r.umax = um; autoScale = um > 0 ? .08 * diag / um : 1; $('sc').value = 1; scale = autoScale; $('scLbl').textContent = '×' + fmt(scale);
+    $('status').innerHTML = r.converged ? `<span class="ok">Konvergen</span> · ${r.it} iterasi · ${(r.ms / 1000).toFixed(2)} s` : `<span class="warn">Belum konvergen</span> setelah ${r.it} iterasi (residual ${r.res.toExponential(1)})`;
+    setResultUI(true); paint(); report(); drawConv(r.hist);
+    if (reduce) { anim = 1; vel = 0; } else { anim = 0; vel = 0; } dirty = true;
+  };
+  const prog = p => { $('status').textContent = `PCG iterasi ${p.it} · residual ${p.res.toExponential(1)}`; $('bar').firstElementChild.style.width = Math.min(96, Math.max(4, -Math.log10(p.res) / 8 * 100)) + '%'; };
+  try {
+    if (!worker) {
+      const src = $('fem-core').textContent + ';onmessage=function(e){var r;try{r=FEM.solve(e.data,function(p){postMessage({p:p})})}catch(x){r={error:String(x)}}postMessage({r:r})}';
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      worker.onerror = () => { worker = null; setTimeout(() => done(FEM.solve(m)), 30); };
+    }
+    worker.onmessage = e => e.data.p ? prog(e.data.p) : done(e.data.r);
+    worker.postMessage(m);
+  } catch (x) { worker = null; setTimeout(() => done(FEM.solve(m)), 30); }
+}
+
+/* ---------- report ---------- */
+function planeNodes(ip) { const a = []; for (let k = 0; k < mesh.nnz; k++) for (let j = 0; j < mesh.nny; j++) { const n = ip + mesh.nnx * (j + mesh.nny * k); if (mesh.used[n]) a.push(n); } return a; }
+const mean = (ns, c) => ns.reduce((s, n) => s + result.u[n * 3 + c], 0) / ns.length;
+function report() {
+  const r = result, m = model; let vmMax = 0, at = 0;
+  for (let n = 0; n < mesh.nn; n++) if (r.vm[n] > vmMax) { vmMax = r.vm[n]; at = n; }
+  const sf = m.fy / Math.max(vmMax, 1e-12), fN = Math.hypot(...r.fsum), eq = Math.hypot(r.R[0] + r.fsum[0], r.R[1] + r.fsum[1], r.R[2] + r.fsum[2]) / (fN || 1);
+  const X = mesh.X, kN = v => fmt(v / 1e3);
+  $('stats').innerHTML =
+    `<dt>|U| maks</dt><dd>${fmt(r.umax)} mm</dd>` +
+    `<dt>S Mises maks</dt><dd>${fmt(vmMax)} MPa</dd>` +
+    `<dt>  lokasi (x, y, z)</dt><dd>${fmt(X[at * 3])}, ${fmt(X[at * 3 + 1])}, ${fmt(X[at * 3 + 2])}</dd>` +
+    `<dt>fy / S Mises maks</dt><dd class="${sf < 1 ? 'bad' : sf < 1.5 ? 'warn' : 'ok'}">${sf > 99 ? '> 99' : sf.toFixed(2)}</dd>` +
+    `<dt>ΣBeban (kN)</dt><dd>${kN(r.fsum[0])}, ${kN(r.fsum[1])}, ${kN(r.fsum[2])}</dd>` +
+    `<dt>ΣReaksi (kN)</dt><dd>${kN(r.R[0])}, ${kN(r.R[1])}, ${kN(r.R[2])}</dd>` +
+    `<dt>Galat keseimbangan</dt><dd class="${eq < 1e-4 ? 'ok' : 'warn'}">${(eq * 100).toExponential(1)} %</dd>` +
+    `<dt>DOF bebas</dt><dd>${r.nfree.toLocaleString('id')}</dd>` +
+    `<dt>Residual akhir</dt><dd>${r.res.toExponential(1)}</dd>`;
+  // hand-calc comparison (only for the textbook configurations)
+  const fx = m.fix.join(''), F = m.F, plain = !m.cut.on && !m.gravity, G = m.E / (2 * (1 + m.nu)), A = m.B * m.H, I = m.B * m.H ** 3 / 12, k = 5 / 6, L = m.L;
+  let rows = null, txt = '';
+  const ip = Math.round(m.nx / 2), xm = ip * mesh.dx, mid = planeNodes(ip), tip = [...new Set(mesh.faceQuads[1])];
+  const sxxMax = ns => ns.reduce((s, n) => Math.max(s, Math.abs(r.S[n * 6])), 0);
+  if (plain && fx === '100000' && m.loadFace === 1 && !F[0] && !F[1] && F[2]) {
+    const P = Math.abs(F[2]), db = P * L ** 3 / (3 * m.E * I), ds = P * L / (k * G * A), sg = P * (L - xm) * (m.H / 2) / I;
+    rows = [['δ ujung (mm)', Math.abs(mean(tip, 2)), db + ds], [`σxx di x=${fmt(xm)} (MPa)`, sxxMax(mid), sg]];
+    txt = `Timoshenko, kantilever beban ujung P:\nδ = PL³/(3EI) + PL/(κGA)\n  = ${fmt(db)} + ${fmt(ds)} mm\nI = BH³/12 = ${fmt(I)} mm⁴ · κ = 5/6\nG = E/2(1+ν) = ${fmt(G)} MPa\nσxx = P(L−x)(H/2)/I`;
+  } else if (plain && fx === '100000' && m.loadFace === 1 && F[0] && !F[1] && !F[2]) {
+    const P = Math.abs(F[0]);
+    rows = [['δ aksial ujung (mm)', Math.abs(mean(tip, 0)), P * L / (m.E * A)], [`σxx di x=${fmt(xm)} (MPa)`, Math.abs(mid.reduce((s, n) => s + r.S[n * 6], 0) / mid.length), P / A]];
+    txt = `Batang aksial:\nδ = PL/(EA) · σ = P/A\nA = B·H = ${fmt(A)} mm²\nCatatan: jepitan menahan efek Poisson,\njadi FEM sedikit lebih kaku jika ν > 0.`;
+  } else if (plain && fx === '110000' && m.loadFace === 5 && !F[0] && !F[1] && F[2]) {
+    const W = Math.abs(F[2]), db = W * L ** 3 / (384 * m.E * I), ds = W * L / (8 * k * G * A), Mx = Math.abs(W * L / 12 - W * xm / 2 + W * xm * xm / (2 * L));
+    rows = [[`δ di x=${fmt(xm)} (mm)`, Math.abs(mean(mid, 2)), db + ds], [`σxx di x=${fmt(xm)} (MPa)`, sxxMax(mid), Mx * (m.H / 2) / I]];
+    txt = `Balok jepit–jepit, beban merata total W = wL:\nδ tengah = WL³/(384EI) + WL/(8κGA)\n  = ${fmt(db)} + ${fmt(ds)} mm\nM tengah = WL/24 · σxx = M(H/2)/I\nBalok pendek (L/H kecil): teori balok mulai meleset.`;
+  }
+  $('theoryBox').hidden = !rows;
+  if (rows) { $('theory').innerHTML = rows.map(([n, a, b]) => { const d = (a - b) / b * 100; return `<tr><td>${n}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td class="${Math.abs(d) < 3 ? 'ok' : 'warn'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</td></tr>`; }).join(''); $('formula').textContent = txt; }
+}
+function drawConv(h) {
+  const c = $('conv'), g = c.getContext('2d'), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  g.font = '20px system-ui'; g.fillStyle = '#6b717b';
+  if (!h || h.length < 4) { g.fillText('residual relatif vs iterasi', 16, 34); return; }
+  const n = h.length / 2, itMax = h[h.length - 2]; let lo = 0, hi = -99;
+  for (let i = 0; i < n; i++) { const v = Math.log10(h[i * 2 + 1]); if (v < lo) lo = v; if (v > hi) hi = v; }
+  hi = Math.max(hi, 0); const px = it => 14 + (W - 28) * it / itMax, py = v => 14 + (H - 28) * (hi - v) / (hi - lo || 1);
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+  for (let e = Math.ceil(lo); e <= hi; e += 2) { g.beginPath(); g.moveTo(14, py(e)); g.lineTo(W - 14, py(e)); g.stroke(); g.fillText('1e' + e, 18, py(e) - 4); }
+  g.strokeStyle = '#0a84ff'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
+  for (let i = 0; i < n; i++) { const x = px(h[i * 2]), y = py(Math.log10(h[i * 2 + 1])); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  g.textAlign = 'right'; g.fillText(itMax + ' iterasi', W - 16, 34); g.textAlign = 'left';
+}
+
+/* ---------- probe ---------- */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let pend = null;
+canvas.addEventListener('pointermove', e => { if (!result || e.buttons) { $('probe').style.opacity = 0; return; } if (!pend) requestAnimationFrame(doProbe); pend = e; });
+canvas.addEventListener('pointerleave', () => $('probe').style.opacity = 0);
+function doProbe() {
+  const e = pend; pend = null; if (!e || !result || !surf) return;
+  const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, camera); const hit = ray.intersectObject(surf)[0], p = $('probe');
+  if (!hit) { p.style.opacity = 0; return; }
+  let best = hit.face.a, bd = Infinity; const v = new THREE.Vector3();
+  for (const n of [hit.face.a, hit.face.b, hit.face.c]) { v.fromBufferAttribute(pos, n); const d = v.distanceToSquared(hit.point); if (d < bd) { bd = d; best = n; } }
+  const u = result.u, n = best, X = mesh.X;
+  p.textContent = `Node ${n + 1}  (${fmt(X[n * 3])}, ${fmt(X[n * 3 + 1])}, ${fmt(X[n * 3 + 2])}) mm\nU  ${fmt(u[n * 3])}, ${fmt(u[n * 3 + 1])}, ${fmt(u[n * 3 + 2])} mm\nS Mises  ${fmt(result.vm[n])} MPa\nS11  ${fmt(result.S[n * 6])} MPa`;
+  p.style.left = Math.min(innerWidth - 250, e.clientX + 16) + 'px'; p.style.top = (e.clientY + 16) + 'px'; p.style.opacity = 1;
+}
+
+/* ---------- export ---------- */
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function nodalLoads(m) { // same lumping as the solver
+  const f = new Float64Array(mesh.nn * 3), fq = mesh.faceQuads[m.loadFace], nq = fq.length / 4;
+  if (nq) for (const n of fq) for (let c = 0; c < 3; c++) f[n * 3 + c] += m.F[c] / nq / 4;
+  if (m.gravity) { const w = m.rho * 9.81e-9 * mesh.dx * mesh.dy * mesh.dz / 8; for (const n of mesh.conn) f[n * 3 + 2] -= w; }
+  return f;
+}
+function exportInp() {
+  if (!mesh) return; const m = model, X = mesh.X, o = ['*HEADING', 'SolidCalc FEM 3D export — units: N, mm, MPa', '*NODE'];
+  for (let n = 0; n < mesh.nn; n++) if (mesh.used[n]) o.push(`${n + 1}, ${X[n * 3]}, ${X[n * 3 + 1]}, ${X[n * 3 + 2]}`);
+  o.push(`*ELEMENT, TYPE=${m.elem}, ELSET=SOLID`);
+  for (let e = 0; e < mesh.nel; e++) o.push((e + 1) + ', ' + Array.from(mesh.conn.subarray(e * 8, e * 8 + 8), n => n + 1).join(', '));
+  const fs = new Set(); m.fix.forEach((on, f) => { if (on) mesh.faceQuads[f].forEach(n => fs.add(n + 1)); });
+  o.push('*NSET, NSET=FIX'); const fa = [...fs].sort((a, b) => a - b); for (let i = 0; i < fa.length; i += 12) o.push(fa.slice(i, i + 12).join(', '));
+  o.push('*MATERIAL, NAME=MAT', '*ELASTIC', `${m.E}, ${m.nu}`, '*DENSITY', `${m.rho * 1e-12}`, '*SOLID SECTION, ELSET=SOLID, MATERIAL=MAT', '*BOUNDARY', 'FIX, 1, 3', '*STEP', '*STATIC', '*CLOAD');
+  const f = nodalLoads(m); for (let i = 0; i < f.length; i++) if (f[i] !== 0) o.push(`${Math.floor(i / 3) + 1}, ${i % 3 + 1}, ${f[i]}`);
+  o.push('*NODE FILE', 'U, RF', '*EL FILE', 'S', '*END STEP', ''); download('solidcalc-model.inp', o.join('\n'));
+}
+function exportCsv() {
+  if (!result) return; const X = mesh.X, r = result, o = ['node,x_mm,y_mm,z_mm,U1_mm,U2_mm,U3_mm,S11_MPa,S22_MPa,S33_MPa,S12_MPa,S23_MPa,S13_MPa,Mises_MPa'];
+  for (let n = 0; n < mesh.nn; n++) if (mesh.used[n]) o.push([n + 1, X[n * 3], X[n * 3 + 1], X[n * 3 + 2], r.u[n * 3], r.u[n * 3 + 1], r.u[n * 3 + 2], ...r.S.subarray(n * 6, n * 6 + 6), r.vm[n]].join(','));
+  download('solidcalc-hasil.csv', o.join('\n'));
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+$('left').addEventListener('input', e => {
+  if (e.target.id === 'mat') applyMat(); else if (['E','nu','rho','fy'].includes(e.target.id)) $('mat').value = '';
+  if (/^fix|loadFace|cutOn/.test(e.target.id)) document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', false));
+  rebuild(['L','B','H'].includes(e.target.id));
+});
+$('btnSolve').addEventListener('click', solve);
+$('field').addEventListener('input', paint); $('cmap').addEventListener('input', paint);
+$('sc').addEventListener('input', () => { scale = autoScale * $('sc').value; $('scLbl').textContent = '×' + fmt(scale); dirty = true; });
+$('btnInp').addEventListener('click', exportInp); $('btnCsv').addEventListener('click', exportCsv);
+$('btnAbout').addEventListener('click', () => $('about').showModal());
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') solve(); });
+
+applyMat(); resize(); applyPreset('cant'); tick();
+window.__fem = { get result() { return result; }, solve };
+</script>
+<noscript><p style="position:fixed;inset:auto 0 0 0;padding:1rem;background:#000">Aplikasi ini butuh JavaScript dan WebGL.</p></noscript>
+</body>
+</html>
