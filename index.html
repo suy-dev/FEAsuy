@@ -6,6 +6,8 @@
 <title>SolidCalc FEM 3D — Analisis elemen hingga solid di browser</title>
 <meta name="description" content="Solver FEM 3D linear statik (hex C3D8 / C3D8I) yang berjalan penuh di browser: mesh, tumpuan, beban, kontur tegangan von Mises, dan ekspor Abaqus .inp.">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0b0d">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227.5%22 fill=%22%230a84ff%22/%3E%3Cpath d=%22M16 6l9 5-9 5-9-5z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M7 11l9 5v10l-9-5z%22 fill=%22%23fff%22 fill-opacity=%22.72%22/%3E%3Cpath d=%22M25 11l-9 5v10l9-5z%22 fill=%22%23fff%22 fill-opacity=%22.45%22/%3E%3Cpath d=%22M11.5 8.5l9 5M20.5 8.5l-9 5M7 16l9 5 9-5M11.5 13.5v10M20.5 13.5v10%22 fill=%22none%22 stroke=%22%230a84ff%22 stroke-width=%22.9%22/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#0a0b0d; --ink:#f3f4f6; --mute:#9ba1ab; --faint:#6b717b;
@@ -25,6 +27,7 @@ body{background:radial-gradient(120% 90% at 50% 0%,#1b1e25 0%,var(--bg) 62%);col
   border:1px solid var(--line);border-top-color:var(--hi);box-shadow:0 18px 50px rgba(0,0,0,.45)}
 header{position:fixed;z-index:10;top:12px;left:12px;right:12px;display:flex;align-items:center;gap:.9rem;padding:.5rem .6rem .5rem 1rem;border-radius:999px}
 .brand{font-weight:650;letter-spacing:-.02em;font-size:1.02rem;white-space:nowrap}
+.brand{display:flex;align-items:center}.logo{width:1.5rem;height:1.5rem;margin-right:.55rem;flex:none}
 .brand small{color:var(--mute);font-weight:500;letter-spacing:0;margin-left:.45rem;font-size:.78rem}
 .seg{display:flex;gap:2px;background:var(--field);padding:3px;border-radius:999px;margin-inline:auto}
 .seg button{border:0;background:none;color:var(--mute);font:inherit;font-size:.82rem;padding:.38rem .75rem;white-space:nowrap;border-radius:999px;cursor:pointer;transition:background .2s var(--ease),color .2s}
@@ -139,7 +142,7 @@ dialog p{font-size:.88rem}
 <a class="skip" href="#left">Lewati ke pengaturan model</a>
 
 <header class="glass">
-  <div class="brand">SolidCalc<small>FEM 3D · linear statik</small></div>
+  <div class="brand"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#0a84ff"/><path d="M16 6l9 5-9 5-9-5z" fill="#fff"/><path d="M7 11l9 5v10l-9-5z" fill="#fff" fill-opacity=".72"/><path d="M25 11l-9 5v10l9-5z" fill="#fff" fill-opacity=".45"/><path d="M11.5 8.5l9 5M20.5 8.5l-9 5M7 16l9 5 9-5M11.5 13.5v10M20.5 13.5v10" fill="none" stroke="#0a84ff" stroke-width=".9"/></svg>SolidCalc<small>FEM 3D · linear statik</small></div>
   <div class="seg" role="group" aria-label="Contoh model">
     <button type="button" data-preset="cant">Kantilever</button>
     <button type="button" data-preset="pave">Jalan rigid</button>
@@ -736,6 +739,9 @@ function paint() {
 /* ---------- rebuild / solve ---------- */
 let tmr = 0;
 function rebuild(fit) {
+  // a solve that is still running belongs to the old model: cancel it so its result can never be drawn on the new mesh
+  let cancelled = false;
+  if (busy) { if (worker) { worker.terminate(); worker = null; } busy = false; cancelled = true; $('btnSolve').textContent = 'Solve'; }
   clearTimeout(tmr); tmr = setTimeout(() => {
     result = null; setResultUI(false);
     try { localStorage.setItem('solidcalc-model', JSON.stringify(clone(M))); } catch (e) {}
@@ -746,7 +752,7 @@ function rebuild(fit) {
     mesh = ms; bcs = FEM.assembleBC(M, mesh); $('btnSolve').disabled = busy;
     let used = 0; for (let n = 0; n < mesh.nn; n++) used += mesh.used[n];
     info.innerHTML = `<b>${mesh.nel.toLocaleString('id')}</b> elemen · <b>${used.toLocaleString('id')}</b> node · <b>${(used * 3).toLocaleString('id')}</b> DOF<br>Sisi elemen ${fmt(mesh.dmin)}–${fmt(mesh.dmax)} mm · rasio aspek maks ${mesh.arMax.toFixed(1)}${mesh.arMax > 5 ? ' <span class="warn">(&gt; 5: cukup untuk perilaku global, kasar untuk tegangan lokal)</span>' : ''}`;
-    buildScene(fit); paint(); $('status').textContent = 'Model siap. Tekan Solve.'; $('bar').firstElementChild.style.width = '0';
+    buildScene(fit); paint(); $('status').innerHTML = cancelled ? '<span class="warn">Model diubah saat menghitung, Solve dibatalkan.</span> Tekan Solve lagi.' : 'Model siap. Tekan Solve.'; $('bar').firstElementChild.style.width = '0';
   }, fit ? 0 : 160);
 }
 function setResultUI(on) {
@@ -759,6 +765,7 @@ function solve() {
   const done = r => {
     busy = false; $('btnSolve').disabled = false; $('btnSolve').textContent = 'Solve'; $('bar').firstElementChild.style.width = '100%';
     if (r.error) { $('status').innerHTML = `<span class="bad">${esc(r.error)}</span>`; return; }
+    if (r.u.length !== mesh.nn * 3 || r.nel !== mesh.nel) { $('status').innerHTML = '<span class="bad">Hasil tidak cocok dengan mesh yang tampil, dibuang. Tekan Solve lagi.</span>'; return; }
     result = r; let um = 0; for (let n = 0; n < mesh.nn; n++) um = Math.max(um, Math.hypot(r.u[n * 3], r.u[n * 3 + 1], r.u[n * 3 + 2]));
     r.umax = um; autoScale = um > 0 ? .08 * diag / um : 1; $('sc').value = 1; scale = autoScale; $('scLbl').textContent = '×' + fmt(scale);
     $('status').innerHTML = r.converged ? `<span class="ok">Konvergen</span> · ${r.it} iterasi · ${(r.ms / 1000).toFixed(2)} s` : `<span class="warn">Belum konvergen</span> setelah ${r.it} iterasi (residual ${r.res.toExponential(1)}). Cek tumpuan: mungkin masih ada arah yang lepas.`;
@@ -981,7 +988,7 @@ resize();
 let saved = null; try { saved = JSON.parse(localStorage.getItem('solidcalc-model')); } catch (e) {}
 if (okModel(saved)) loadModel(saved, null); else loadModel(TEMPLATES.pave(), 'pave');
 tick();
-window.__fem = { get result() { return result; }, solve, buildReport };
+window.__fem = { get result() { return result; }, solve, buildReport, load: m => loadModel(m, null) };
 
 </script>
 <noscript><p style="position:fixed;inset:auto 0 0 0;padding:1rem;background:#000">Aplikasi ini butuh JavaScript dan WebGL.</p></noscript>
