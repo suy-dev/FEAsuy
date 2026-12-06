@@ -267,7 +267,7 @@ dialog p{font-size:.88rem}
     <dl id="dynStats"></dl>
     <div class="row two" style="align-items:center"><button type="button" class="btn" id="btnPlay">Putar animasi</button><span class="note" id="dynTl" style="text-align:right">puncak</span></div>
     <label class="f"><span>Waktu</span><input type="range" id="dynT" min="0" max="1" step="1" value="0"></label>
-    <p class="note">Kontur dan cek tulangan memakai keadaan saat respons puncak (statik + dinamik).</p>
+    <p class="note">Animasi diperlambat dan bentuknya diperbesar (lihat skala deformasi). Beban harmonik: dua siklus terakhir, diulang. Beban sekali (ledakan, pulsa, kejut): dari awal sampai 2,5 getaran pertama. Kontur dan cek tulangan memakai keadaan saat respons puncak.</p>
   </div></details>
 
   <details open id="theoryBox" hidden><summary><h2>Cek vs hitungan tangan</h2></summary><div class="body">
@@ -772,7 +772,13 @@ var FEM = (function () {
       var g0 = gfun(0), y = new Float64Array(kr), vy = new Float64Array(kr), ay = new Float64Array(kr), ypk = new Float64Array(kr), c4 = 4 / (dt * dt), c2 = 4 / dt;
       for (a = 0; a < kr; a++) ay[a] = modes[a].p * g0;
       var keep = Math.max(1, Math.ceil(ns / 3000)), every = Math.max(1, Math.ceil(ns / 80)), oneShot = D.type === 'tri' || D.type === 'pulse' || D.type === 'step' || D.type === 'ramp', fset = new Uint8Array(ns + 1), th = [0], gh = [g0], uh = [0], pk = 0, pkT = 0, fy = [], ftime = [];
-      for (i = 1; i <= 90; i++) fset[Math.min(ns, Math.max(1, Math.round(ns * (oneShot ? Math.pow(i / 90, 2.6) : i / 90))))] = 1;
+      // animation frames: evenly spaced inside the part of the history worth watching, dense enough to follow every cycle
+      var dom = modes[0]; modes.forEach(function (mo) { if (Math.abs(mo.phi * mo.p) / (mo.w * mo.w) > Math.abs(dom.phi * dom.p) / (dom.w * dom.w)) dom = mo; });
+      var w0 = 0, w1 = ns * dt, loopA = false;
+      if (D.type === 'harm') { w0 = Math.max(0, w1 - 2 / fe); loopA = true; } // last two cycles: close to steady state, loops cleanly
+      else if (oneShot || D.type === 'blows') w1 = Math.min(w1, (D.type === 'step' ? 0 : t1) + 2.5 / dom.f);
+      var nfr = Math.min(240, Math.max(40, Math.floor(2.4e7 / nd))), s0 = Math.round(w0 / dt), s1 = Math.max(s0 + 1, Math.round(w1 / dt));
+      for (i = 1; i <= nfr; i++) fset[Math.min(ns, Math.max(1, Math.round(s0 + (s1 - s0) * i / nfr)))] = 1;
       for (var st = 1; st <= ns; st++) {
         var tt = st * dt, gg = gfun(tt), um = 0;
         for (a = 0; a < kr; a++) { var mo = modes[a], cd = 2 * zeta * mo.w, yn = (mo.p * gg + c4 * y[a] + c2 * vy[a] + ay[a] + cd * (2 / dt * y[a] + vy[a])) / (mo.w * mo.w + cd * 2 / dt + c4), an = c4 * (yn - y[a]) - c2 * vy[a] - ay[a];
@@ -789,7 +795,7 @@ var FEM = (function () {
       for (i = 0; i < nd; i++) u[i] += upk[i];
       freq = f1;
       dyn = { t: th, g: gh, u: uh, uStat: us[md], mon: mon, comp: mc, uqs: uqs, daf: Math.abs(uqs) > 0 ? pk / Math.abs(uqs) : 0, peak: pk, peakT: pkT, f1: f1, freqs: modes.map(function (mo) { return mo.f; }), dt: dt, T: ns * dt, steps: ns, capped: capped,
-        zeta: zeta, fsum: fds, Rpk: Rpk, W: Wtot, eq: !!D.eq, frames: frames, ftime: ftime, us: us, nv: kr, solves: cgIt };
+        zeta: zeta, loop: loopA, fdom: dom.f, fsum: fds, Rpk: Rpk, W: Wtot, eq: !!D.eq, frames: frames, ftime: ftime, us: us, nv: kr, solves: cgIt };
     }
     var S = new Float64Array(nn * 6), cnt = new Uint16Array(nn);
     for (e = 0; e < nel; e++) {
@@ -2650,7 +2656,7 @@ const FN = ['X−', 'X+', 'Y−', 'Y+', 'Z−', 'Z+'], AXN = ['X', 'Y', 'Z'], MA
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = v => { if (v === 0) return '0'; const a = Math.abs(v); return (a < 1e-3 || a >= 1e5) ? v.toExponential(2) : String(+v.toPrecision(4)); };
 const clone = o => JSON.parse(JSON.stringify(o, (k, v) => k[0] === '_' ? undefined : v));
-let noWorker = false, playing = false, playIdx = -1, playT0 = 0;
+let noWorker = false, playing = false, playIdx = -1, playT0 = 0, playFrac = 0;
 let M = null, mesh = null, bcs = null, result = null, busy = false, worker = null, preset = null;
 
 /* ---------- model editor ---------- */
@@ -2819,12 +2825,15 @@ function buildScene(fit) {
   dirty = true;
 }
 function updatePos() { const a = pos.array, X = mesh.X, s = result && !forcePreview ? scale * anim : 0, u = result && result.u;
-  if (u && !forcePreview && result.dyn && playIdx >= 0) { const us = result.dyn.us, fr = result.dyn.frames[playIdx]; for (let i = 0; i < a.length; i++) a[i] = X[i] + s * (us[i] + fr[i]); pos.needsUpdate = true; return; } if (u) for (let i = 0; i < a.length; i++) a[i] = X[i] + s * u[i]; else a.set(X); pos.needsUpdate = true; }
+  if (u && !forcePreview && result.dyn && playIdx >= 0) { // blend two neighbouring frames so the motion is smooth at any playback speed
+    const d = result.dyn, us = d.us, f0 = d.frames[playIdx], nx = playIdx + 1 < d.frames.length ? playIdx + 1 : (d.loop ? 0 : playIdx), f1 = d.frames[nx], w = playing ? playFrac : 0, v = 1 - w;
+    for (let i = 0; i < a.length; i++) a[i] = X[i] + s * (us[i] + v * f0[i] + w * f1[i]); pos.needsUpdate = true; return; } if (u) for (let i = 0; i < a.length; i++) a[i] = X[i] + s * u[i]; else a.set(X); pos.needsUpdate = true; }
 function tick() {
   if (!GL) return;
   requestAnimationFrame(tick);
-  if (playing && result && result.dyn) { const n = result.dyn.frames.length, one = ['tri', 'pulse', 'step', 'ramp'].includes(M.dyn.type), fr = (performance.now() - playT0) / (one ? 10000 : 6000); let k = Math.floor((one ? Math.min(fr, .9999) : fr % 1) * n);
-    if (k !== playIdx) { playIdx = k; $('dynT').value = k; $('dynTl').textContent = fmt(result.dyn.ftime[k]) + ' s'; updateDmg(k); dirty = true; }
+  if (playing && result && result.dyn) { const d = result.dyn, n = d.frames.length, one = !d.loop && !['burst', 'table'].includes(M.dyn.type), fr = (performance.now() - playT0) / (d.loop ? 5000 : one ? 12000 : 14000);
+    const x = (one ? Math.min(fr, .99999) : fr % 1) * (d.loop ? n : n - 1), k = Math.floor(x); playFrac = x - k; dirty = true;
+    if (k !== playIdx) { playIdx = k; $('dynT').value = k; $('dynTl').textContent = fmt(d.ftime[k]) + ' s'; updateDmg(k); }
     if (tbmGrp) { const t = mesh.tun; tbmGrp.position.y = t.y0 - t.R * 1.7 + (fr % 1) * (t.y1 - t.y0 + t.R * 1.64); }
     if (one && fr >= 1) { playing = false; $('btnPlay').textContent = 'Putar ulang'; } }
   if (tbmGrp && !reduce) tbmSpin.rotation.y += playing ? .05 : .012;
@@ -2915,7 +2924,8 @@ function solve() {
     if (r.error) { $('status').innerHTML = `<span class="bad">${esc(r.error)}</span>`; return; }
     if (r.u.length !== mesh.nn * 3 || r.nel !== mesh.nel) { $('status').innerHTML = '<span class="bad">Hasil tidak cocok dengan mesh yang tampil, dibuang. Tekan Solve lagi.</span>'; return; }
     result = r; let um = 0; for (let n = 0; n < mesh.nn; n++) um = Math.max(um, Math.hypot(r.u[n * 3], r.u[n * 3 + 1], r.u[n * 3 + 2]));
-    r.umax = um; autoScale = um > 0 ? .08 * diag / um : 1; $('sc').value = 1; scale = autoScale; $('scLbl').textContent = '×' + fmt(scale);
+    let ua = um; if (r.dyn) { const us = r.dyn.us; for (const f of r.dyn.frames) for (let i = 0; i < f.length; i += 3) { const a = us[i] + f[i], b = us[i + 1] + f[i + 1], c = us[i + 2] + f[i + 2], q = a * a + b * b + c * c; if (q > ua * ua) ua = Math.sqrt(q); } }
+    r.umax = um; autoScale = ua > 0 ? (r.dyn ? .035 : .08) * diag / ua : 1; $('sc').value = 1; scale = autoScale; $('scLbl').textContent = '×' + fmt(scale);
     $('status').innerHTML = r.converged ? `<span class="ok">Konvergen</span> · ${r.it} iterasi · ${(r.ms / 1000).toFixed(2)} s` : `<span class="warn">Belum konvergen</span> setelah ${r.it} iterasi (residual ${r.res.toExponential(1)}). Cek tumpuan: mungkin masih ada arah yang lepas.`;
     dmgCache = { f: -1, a: null }; r.dmgMax = 0; for (let e = 0; e < mesh.nel; e++) if (r.dmgU[e] > r.dmgMax) r.dmgMax = r.dmgU[e];
     r.ndmg = new Float32Array(mesh.nn); for (let e = 0; e < mesh.nel; e++) { const v = r.dmgU[e]; for (let a = 0; a < 8; a++) { const n = mesh.conn[e * 8 + a]; if (v > r.ndmg[n]) r.ndmg[n] = v; } }
@@ -3019,7 +3029,7 @@ function showDyn() {
   drawDyn($('dynCv'), d, '#e8eaee', '#6b717b'); const X = mesh.X, n = d.mon;
   $('dynStats').innerHTML = `<dt>Titik pantau (x, y, z)</dt><dd>${fmt(X[n * 3])}, ${fmt(X[n * 3 + 1])}, ${fmt(X[n * 3 + 2])}</dd><dt>Frekuensi alami (Hz)</dt><dd>${d.freqs.slice(0, 4).map(fmt).join(' · ')}</dd>` +
     `<dt>U statik-ekuivalen</dt><dd>${fmt(d.uqs)} mm</dd><dt>|U| dinamik puncak</dt><dd>${fmt(d.peak)} mm @ ${fmt(d.peakT)} s</dd><dt>Faktor amplifikasi (DAF)</dt><dd class="${d.daf > 1.5 ? 'warn' : 'ok'}">${d.daf.toFixed(2)}</dd>` +
-    `<dt>Reaksi dinamik saat puncak (kN)</dt><dd>${d.Rpk.map(v => fmt(v / 1e3)).join(', ')}</dd>${d.eq ? `<dt>Geser dasar / berat</dt><dd>${(Math.abs(d.Rpk[M.dyn.dir || 0]) / d.W).toFixed(3)}</dd>` : ''}<dt>Langkah waktu</dt><dd>${d.dt.toExponential(1)} s × ${d.steps}</dd>${d.capped ? '<dt class="warn" style="grid-column:1/-1">Langkah dibatasi 60.000; langkah waktu diperbesar.</dt>' : ''}`;
+    `<dt>Reaksi dinamik saat puncak (kN)</dt><dd>${d.Rpk.map(v => fmt(v / 1e3)).join(', ')}</dd>${d.eq ? `<dt>Geser dasar / berat</dt><dd>${(Math.abs(d.Rpk[M.dyn.dir || 0]) / d.W).toFixed(3)}</dd>` : ''}<dt>Langkah waktu</dt><dd>${d.dt.toExponential(1)} s × ${d.steps}</dd><dt>Animasi</dt><dd>${fmt(d.ftime[0])}–${fmt(d.ftime[d.frames.length - 1])} s, ${d.frames.length} frame${d.loop ? ', berulang' : ''}</dd>${d.capped ? '<dt class="warn" style="grid-column:1/-1">Langkah dibatasi 60.000; langkah waktu diperbesar.</dt>' : ''}`;
   const D = M.dyn, fch = ['harm', 'burst'].includes(D.type) ? D.f : ['pulse', 'tri', 'blows', 'ramp'].includes(D.type) ? 1 / (2 * D.t1) : 0, fhi = d.freqs[d.freqs.length - 1];
   if (fch > fhi / 2) $('dynStats').innerHTML += `<dt class="warn" style="grid-column:1/-1">Beban ini cepat (≈ ${fmt(fch)} Hz) dibanding frekuensi tertinggi basis Ritz (${fmt(fhi)} Hz). Respons lokal bisa kurang; naikkan jumlah vektor Ritz.</dt>`;
   $('dynT').max = d.frames.length - 1; $('dynT').value = 0; $('dynTl').textContent = 'puncak';
