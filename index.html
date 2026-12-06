@@ -179,7 +179,7 @@ dialog p{font-size:.88rem}
 <a class="skip" href="#left">Lewati ke pengaturan model</a>
 
 <header class="glass">
-  <div class="brand"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#0a84ff"/><path d="M16 6l9 5-9 5-9-5z" fill="#fff"/><path d="M7 11l9 5v10l-9-5z" fill="#fff" fill-opacity=".72"/><path d="M25 11l-9 5v10l9-5z" fill="#fff" fill-opacity=".45"/><path d="M11.5 8.5l9 5M20.5 8.5l-9 5M7 16l9 5 9-5M11.5 13.5v10M20.5 13.5v10" fill="none" stroke="#0a84ff" stroke-width=".9"/></svg>SolidCalc<small>FEM 3D · linear statik</small></div>
+  <div class="brand"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#0a84ff"/><path d="M16 6l9 5-9 5-9-5z" fill="#fff"/><path d="M7 11l9 5v10l-9-5z" fill="#fff" fill-opacity=".72"/><path d="M25 11l-9 5v10l9-5z" fill="#fff" fill-opacity=".45"/><path d="M11.5 8.5l9 5M20.5 8.5l-9 5M7 16l9 5 9-5M11.5 13.5v10M20.5 13.5v10" fill="none" stroke="#0a84ff" stroke-width=".9"/></svg>SolidCalc<small>FEM 3D · statik &amp; dinamik linear</small></div>
   <button type="button" class="btn tplbtn" id="btnTpl" aria-haspopup="dialog"><span>Contoh model</span><b id="tplName">—</b><i aria-hidden="true">▾</i></button>
   <div class="acts">
     <button type="button" class="btn" id="btnAbout">Batasan</button>
@@ -218,7 +218,8 @@ dialog p{font-size:.88rem}
       <option value="C3D8">C3D8 — hex 8 node, integrasi penuh</option></select></label>
     <p class="note" id="meshInfo" aria-live="polite"></p>
   </div></details>
-  <details open><summary><span class="n">6</span><h2>File model</h2></summary><div class="body">
+  <details open><summary><span class="n">6</span><h2>Analisis</h2></summary><div class="body"><div id="dynBox" class="lists"></div></div></details>
+  <details open><summary><span class="n">7</span><h2>File model</h2></summary><div class="body">
     <div class="row two">
       <button type="button" class="btn" id="btnSave">Simpan .json</button>
       <button type="button" class="btn" id="btnOpen">Buka .json</button>
@@ -257,6 +258,14 @@ dialog p{font-size:.88rem}
   </div></details>
 
   <details open><summary><h2>Cek asumsi analisis</h2></summary><div class="body"><div id="valid"></div></div></details>
+
+  <details open id="dynBoxR" hidden><summary><h2>Respons dinamik</h2></summary><div class="body">
+    <canvas id="dynCv" class="chkcv" width="560" height="240" aria-label="Grafik perpindahan dinamik titik pantau terhadap waktu; angka pentingnya ada di tabel di bawah"></canvas>
+    <dl id="dynStats"></dl>
+    <div class="row two" style="align-items:center"><button type="button" class="btn" id="btnPlay">Putar animasi</button><span class="note" id="dynTl" style="text-align:right">puncak</span></div>
+    <label class="f"><span>Waktu</span><input type="range" id="dynT" min="0" max="1" step="1" value="0"></label>
+    <p class="note">Kontur dan cek tulangan memakai keadaan saat respons puncak (statik + dinamik).</p>
+  </div></details>
 
   <details open id="theoryBox" hidden><summary><h2>Cek vs hitungan tangan</h2></summary><div class="body">
     <table><thead><tr><th scope="col">Besaran</th><th scope="col">FEM</th><th scope="col">Teori</th><th scope="col">Δ</th></tr></thead><tbody id="theory"></tbody></table>
@@ -310,12 +319,14 @@ dialog p{font-size:.88rem}
     <li>Temperatur: ΔT seragam dan gradien atas–bawah per blok (melenting/curling perkerasan).</li>
     <li>Kontak tanah tanpa tarik: pegas yang menarik dilepas otomatis, jadi pelat bisa terangkat.</li>
     <li>Cek tulangan beton: lentur, geser, pons, P–M, kelangsingan (pembesaran momen), biaksial, momen retak, tegangan baja penampang retak, Ie, jarak tulangan kontrol retak.</li>
+    <li>Dinamik linear riwayat waktu: beban harmonik, kejut, ramp, pulsa, atau segitiga; superposisi vektor Ritz, redaman modal, faktor amplifikasi (DAF), frekuensi alami, animasi.</li>
     <li>Cek asumsi otomatis tiap Solve: perpindahan kecil, leleh baja, retak beton, tarik di pegas, galat mesh, estimasi frekuensi dasar.</li>
   </ul>
   <h4>Yang hanya dicek, tidak dimodelkan</h4>
   <ul>
     <li>Leleh baja, deformasi besar, dan retak di dalam FEA-nya sendiri. Kalau cek asumsi menyatakan “tidak berlaku”, hasil FEA linear ini tidak boleh dipakai untuk kondisi itu.</li>
-    <li>Kontak antar-blok (baut, dowel, celah sambungan), tekuk dengan analisis eigen, respons dinamik, susut dan rangkak.</li>
+    <li>Kontak antar-blok (baut, dowel, celah sambungan), tekuk dengan analisis eigen, susut dan rangkak.</li>
+    <li>Dinamik: satu fungsi waktu untuk semua beban dinamik, massa hanya dari struktur. Tidak ada interaksi fluida–struktur (aliran dalam pipa, water hammer berjalan), angin turbulen acak, galian bertahap (TBM), rambatan gelombang di tanah tak hingga, atau gempa spektrum respons.</li>
     <li>Contoh sambungan baja: semua pelat menyatu seperti las penuh. Baut, slip, prying, dan angkur tidak ada, dan tidak ada cek kapasitas sambungan.</li>
     <li>Dinding penahan dan pondasi: stabilitas guling dan geser tidak dihitung dengan rumus; yang ada tekanan dasar, bagian terangkat, dan gaya dalam. Tahanan geser dasar berupa pegas elastis tanpa batas gesek.</li>
     <li>Baja belum punya cek SNI 1729 / AISC 360; nomor pasal SNI 2847:2019 ditulis dari ingatan pembuat dan harus dicocokkan.</li>
@@ -434,13 +445,15 @@ var FEM = (function () {
     return [ld.fx * s, ld.fy * s, ld.fz * s];
   }
   // nodal load vector + lumped spring stiffness + fixed flags (shared by solver, viewer and exporter)
-  function assembleBC(m, mesh) {
+  function assembleBC(m, mesh, part) { // part: 's' = static loads only, 'd' = time-varying loads only, undefined = everything
+    var dynOn = !!(m.dyn && m.dyn.on);
     var nd = mesh.nn * 3, f = new Float64Array(nd), ks = new Float64Array(nd), fixed = new Uint8Array(nd), i, c, q, sprMap = {}, spr = [];
     m.loads.forEach(function (ld) {
+      if (part && dynOn && ((part === 'd') !== !!ld.dyn)) return; if (part === 'd' && !dynOn) return;
       var rg = region(m, mesh, ld.block, ld.face, ld); if (!rg.area) return; var F = loadTotal(m, ld, rg);
       for (q = 0; q < rg.A.length; q++) { var wt = rg.w ? (rg.wsum ? rg.w[q] / rg.wsum : 0) : rg.A[q] / rg.area; for (i = 0; i < 4; i++) for (c = 0; c < 3; c++) f[rg.q[q * 4 + i] * 3 + c] += F[c] * wt / 4; }
     });
-    if (m.grav) for (var e = 0; e < mesh.nel; e++) { var kd = mesh.kinds[mesh.ekey[e]], w = m.mats[kd.mat].rho * 9.81e-9 * kd.d[0] * kd.d[1] * kd.d[2] / 8; for (i = 0; i < 8; i++) f[mesh.conn[e * 8 + i] * 3 + 2] -= w; }
+    if (m.grav && part !== 'd') for (var e = 0; e < mesh.nel; e++) { var kd = mesh.kinds[mesh.ekey[e]], w = m.mats[kd.mat].rho * 9.81e-9 * kd.d[0] * kd.d[1] * kd.d[2] / 8; for (i = 0; i < 8; i++) f[mesh.conn[e * 8 + i] * 3 + 2] -= w; }
     m.sups.forEach(function (s) {
       var rg = region(m, mesh, s.block, s.face), ax = FAX[s.face];
       for (q = 0; q < rg.A.length; q++) for (i = 0; i < 4; i++) { var n = rg.q[q * 4 + i] * 3;
@@ -541,7 +554,7 @@ var FEM = (function () {
     var t0 = Date.now(), mesh = buildMesh(m); if (mesh.error) return mesh;
     var nn = mesh.nn, nel = mesh.nel, conn = mesh.conn, ekey = mesh.ekey, nd = nn * 3, i, e, a, b, c, n;
     var els = mesh.kinds.map(function (kd) { var mt = m.mats[kd.mat]; return element(kd.d, mt.E, mt.nu, m.elem === 'C3D8I'); });
-    var bc = assembleBC(m, mesh), f = bc.f, ks = bc.ks, fixed = bc.fixed;
+    var bc = assembleBC(m, mesh, 's'), f = bc.f, ks = bc.ks, fixed = bc.fixed;
     var fsum = [0, 0, 0]; for (i = 0; i < nd; i++) fsum[i % 3] += f[i];
     // every connected part needs a support
     var par = new Int32Array(nn); for (n = 0; n < nn; n++) par[n] = n;
@@ -613,6 +626,84 @@ var FEM = (function () {
     // soil-spring contact statistics (pressure in MPa, compression positive)
     var con = { n: 0, tl: 0, off: 0, gap: 0, pMax: 0, tens: 0, outer: outer, ok: contactOK };
     for (i = 0; i < spr.length; i++) { var s1 = spr[i], dn = s1.sgn * u[s1.dof]; con.n++; if (s1.tl) { con.tl++; if (!s1.on) { con.off++; con.gap = Math.max(con.gap, -dn); } else con.pMax = Math.max(con.pMax, s1.kn * dn); } else { con.pMax = Math.max(con.pMax, s1.kn * dn); con.tens = Math.max(con.tens, -s1.kn * dn); } }
+    // ---------- linear transient dynamics: Newmark average acceleration, lumped mass, Rayleigh damping ----------
+    var dyn = null, D = m.dyn;
+    if (D && D.on) {
+      var fd = assembleBC(m, mesh, 'd').f, fdn = 0, fds = [0, 0, 0]; for (i = 0; i < nd; i++) { fds[i % 3] += fd[i]; if (!fixed[i]) fdn += fd[i] * fd[i]; }
+      if (!(fdn > 0)) return { error: 'Analisis dinamik aktif, tapi belum ada beban yang dicentang “Dinamik”.' };
+      var mass = new Float64Array(nd);
+      for (e = 0; e < nel; e++) { var kdm = mesh.kinds[ekey[e]], mm = m.mats[kdm.mat].rho * 1e-12 * kdm.d[0] * kdm.d[1] * kdm.d[2] / 8; for (a = 0; a < 8; a++) { n = conn[e * 8 + a] * 3; mass[n] += mm; mass[n + 1] += mm; mass[n + 2] += mm; } }
+      var cgIt = 0, cg = function (cK, cM, rhs, x, tolr) { // solves (cK*K + cM*M) x = rhs, warm start from x
+        var i, k, rz = 0, rn = 0, bb = 0;
+        matvec(x, Ap, true);
+        for (i = 0; i < nd; i++) { if (fixed[i]) { r[i] = 0; continue; } diag[i] = cK * (diagE[i] + ks[i]) + cM * mass[i]; r[i] = rhs[i] - cK * Ap[i] - cM * mass[i] * x[i]; rn += r[i] * r[i]; bb += rhs[i] * rhs[i]; }
+        if (!(bb > 0) || rn <= tolr * tolr * bb) return;
+        for (i = 0; i < nd; i++) if (!fixed[i]) { z[i] = r[i] / diag[i]; p[i] = z[i]; rz += r[i] * z[i]; } else p[i] = 0;
+        for (k = 0; k < 20000; k++) {
+          matvec(p, Ap, true); var pAp = 0; for (i = 0; i < nd; i++) if (!fixed[i]) { Ap[i] = cK * Ap[i] + cM * mass[i] * p[i]; pAp += p[i] * Ap[i]; }
+          if (!(pAp > 0)) return; var al = rz / pAp; rn = 0;
+          for (i = 0; i < nd; i++) if (!fixed[i]) { x[i] += al * p[i]; r[i] -= al * Ap[i]; rn += r[i] * r[i]; }
+          cgIt++; if (rn <= tolr * tolr * bb) return;
+          var rz2 = 0; for (i = 0; i < nd; i++) if (!fixed[i]) { z[i] = r[i] / diag[i]; rz2 += r[i] * z[i]; }
+          var be = rz2 / rz; rz = rz2; for (i = 0; i < nd; i++) p[i] = z[i] + be * p[i];
+        } };
+      // Load-dependent Ritz vectors (Wilson): x1 = K^-1 f, x(j+1) = K^-1 M x(j), M-orthonormalised. The first vector is the static
+      // response, so the quasi-static part is exact; the reduced eigenproblem gives the frequencies of the modes this load excites.
+      var nv = Math.max(1, Math.min(20, Math.round(D.nv || 8))), X = [], xw = new Float64Array(nd), rhs = new Float64Array(nd), uq = null;
+      cg(1, 0, fd, xw, 1e-8); uq = new Float64Array(xw);
+      for (var jv = 0; jv < nv; jv++) {
+        for (var pass = 0; pass < 2; pass++) for (a = 0; a < X.length; a++) { var dot = 0; for (i = 0; i < nd; i++) if (!fixed[i]) dot += X[a][i] * mass[i] * xw[i]; for (i = 0; i < nd; i++) xw[i] -= dot * X[a][i]; }
+        var nrm = 0; for (i = 0; i < nd; i++) if (!fixed[i]) nrm += mass[i] * xw[i] * xw[i]; nrm = Math.sqrt(nrm); if (!(nrm > 1e-14)) break;
+        var xv = new Float64Array(nd); for (i = 0; i < nd; i++) xv[i] = fixed[i] ? 0 : xw[i] / nrm; X.push(xv);
+        if (progress) progress({ step: jv + 1, steps: nv, ritz: true });
+        if (jv === nv - 1) break;
+        for (i = 0; i < nd; i++) rhs[i] = fixed[i] ? 0 : mass[i] * xv[i];
+        xw.fill(0); cg(1, 0, rhs, xw, 1e-8);
+      }
+      var kr = X.length, Kr = [], pr = [], KX = new Float64Array(nd);
+      for (a = 0; a < kr; a++) Kr.push(new Float64Array(kr));
+      for (b = 0; b < kr; b++) { matvec(X[b], KX, true); for (a = 0; a < kr; a++) { var s3 = 0; for (i = 0; i < nd; i++) s3 += X[a][i] * KX[i]; Kr[a][b] = s3; } }
+      for (a = 0; a < kr; a++) { for (b = a + 1; b < kr; b++) Kr[a][b] = Kr[b][a] = (Kr[a][b] + Kr[b][a]) / 2; var s4 = 0; for (i = 0; i < nd; i++) s4 += X[a][i] * fd[i]; pr.push(s4); }
+      // Jacobi eigen-solution of the small symmetric matrix Kr (M is the identity in this basis)
+      var Zm = []; for (a = 0; a < kr; a++) { Zm.push(new Float64Array(kr)); Zm[a][a] = 1; }
+      for (var sweep = 0; sweep < 60; sweep++) { var off = 0; for (a = 0; a < kr; a++) for (b = a + 1; b < kr; b++) off += Kr[a][b] * Kr[a][b]; if (off < 1e-22 * Kr[0][0] * Kr[0][0]) break;
+        for (a = 0; a < kr; a++) for (b = a + 1; b < kr; b++) { if (Math.abs(Kr[a][b]) < 1e-300) continue; var th0 = (Kr[b][b] - Kr[a][a]) / (2 * Kr[a][b]), tj = (th0 >= 0 ? 1 : -1) / (Math.abs(th0) + Math.sqrt(th0 * th0 + 1)), cj = 1 / Math.sqrt(tj * tj + 1), sj = tj * cj;
+          for (i = 0; i < kr; i++) { var ka = Kr[i][a], kb = Kr[i][b]; Kr[i][a] = cj * ka - sj * kb; Kr[i][b] = sj * ka + cj * kb; }
+          for (i = 0; i < kr; i++) { var ra = Kr[a][i], rb = Kr[b][i]; Kr[a][i] = cj * ra - sj * rb; Kr[b][i] = sj * ra + cj * rb; }
+          for (i = 0; i < kr; i++) { var za = Zm[i][a], zb = Zm[i][b]; Zm[i][a] = cj * za - sj * zb; Zm[i][b] = sj * za + cj * zb; } } }
+      var modes = []; for (a = 0; a < kr; a++) { var pm = 0; for (b = 0; b < kr; b++) pm += Zm[b][a] * pr[b]; modes.push({ w: Math.sqrt(Math.max(Kr[a][a], 0)), p: pm, col: a }); }
+      modes.sort(function (x, y) { return x.w - y.w; });
+      var mon = 0, best = -1;
+      for (n = 0; n < nn; n++) { var q2 = uq[n * 3] * uq[n * 3] + uq[n * 3 + 1] * uq[n * 3 + 1] + uq[n * 3 + 2] * uq[n * 3 + 2]; if (q2 > best) { best = q2; mon = n; } }
+      var mc = 0; for (c = 1; c < 3; c++) if (Math.abs(uq[mon * 3 + c]) > Math.abs(uq[mon * 3 + mc])) mc = c; var md = mon * 3 + mc, uqs = uq[md];
+      // physical value of each mode at the monitor dof: phi_i(md) = sum_j X_j(md) Z_j,i
+      modes.forEach(function (mo) { var v = 0; for (b = 0; b < kr; b++) v += X[b][md] * Zm[b][mo.col]; mo.phi = v; mo.f = mo.w / (2 * Math.PI); });
+      var f1 = modes[0].f, fe = D.type === 'harm' ? Math.max(1e-6, D.f) : 0, t1 = Math.max(1e-9, D.t1 || 0), shaped = D.type !== 'harm' && D.type !== 'step';
+      var dt = D.dt > 0 ? D.dt : Math.min(1 / (40 * f1), fe ? 1 / (40 * fe) : Infinity, shaped ? t1 / 20 : Infinity);
+      var T = D.T > 0 ? D.T : Math.max(10 / f1, fe ? 10 / fe : 0, shaped ? t1 + 8 / f1 : 0), ns = Math.ceil(T / dt), capped = false;
+      if (ns > 40000) { ns = 40000; dt = T / ns; capped = true; }
+      var zeta = Math.max(0, (D.zeta || 0) / 100);
+      var gfun = function (t) { switch (D.type) { case 'harm': return Math.sin(2 * Math.PI * fe * t); case 'step': return 1; case 'ramp': return t >= t1 ? 1 : t / t1; case 'pulse': return t < t1 ? Math.sin(Math.PI * t / t1) : 0; case 'tri': return t < t1 ? 1 - t / t1 : 0; } return 0; };
+      // each mode is a damped single-degree-of-freedom system, integrated with Newmark (average acceleration)
+      var g0 = gfun(0), y = new Float64Array(kr), vy = new Float64Array(kr), ay = new Float64Array(kr), ypk = new Float64Array(kr), c4 = 4 / (dt * dt), c2 = 4 / dt;
+      for (a = 0; a < kr; a++) ay[a] = modes[a].p * g0;
+      var keep = Math.max(1, Math.ceil(ns / 3000)), every = Math.max(1, Math.ceil(ns / 80)), th = [0], gh = [g0], uh = [0], pk = 0, pkT = 0, fy = [], ftime = [];
+      for (var st = 1; st <= ns; st++) {
+        var tt = st * dt, gg = gfun(tt), um = 0;
+        for (a = 0; a < kr; a++) { var mo = modes[a], cd = 2 * zeta * mo.w, yn = (mo.p * gg + c4 * y[a] + c2 * vy[a] + ay[a] + cd * (2 / dt * y[a] + vy[a])) / (mo.w * mo.w + cd * 2 / dt + c4), an = c4 * (yn - y[a]) - c2 * vy[a] - ay[a];
+          vy[a] += dt / 2 * (ay[a] + an); ay[a] = an; y[a] = yn; um += mo.phi * yn; }
+        if (Math.abs(um) > pk) { pk = Math.abs(um); pkT = tt; ypk.set(y); }
+        if (st % keep === 0 || st === ns) { th.push(tt); gh.push(gg); uh.push(um); }
+        if (st % every === 0 || st === ns) { fy.push(new Float64Array(y)); ftime.push(tt); }
+      }
+      // back to physical displacements: u = sum_i (sum_j X_j Z_j,i) y_i
+      var phys = function (yy) { var q = new Float64Array(kr), out = new Float32Array(nd), j, i; for (j = 0; j < kr; j++) for (a = 0; a < kr; a++) q[j] += Zm[j][modes[a].col] * yy[a]; for (j = 0; j < kr; j++) { var qj = q[j], Xj = X[j]; if (qj !== 0) for (i = 0; i < nd; i++) out[i] += qj * Xj[i]; } return out; };
+      var upk = phys(ypk), us = new Float32Array(u), frames = fy.map(phys);
+      for (i = 0; i < nd; i++) u[i] += upk[i];
+      freq = f1;
+      dyn = { t: th, g: gh, u: uh, uStat: us[md], mon: mon, comp: mc, uqs: uqs, daf: Math.abs(uqs) > 0 ? pk / Math.abs(uqs) : 0, peak: pk, peakT: pkT, f1: f1, freqs: modes.map(function (mo) { return mo.f; }), dt: dt, T: ns * dt, steps: ns, capped: capped,
+        zeta: zeta, fsum: fds, frames: frames, ftime: ftime, us: us, nv: kr, solves: cgIt };
+    }
     var S = new Float64Array(nn * 6), cnt = new Uint16Array(nn);
     for (e = 0; e < nel; e++) {
       var SBs = els[ekey[e]].SB, alT = thermal ? elemT(e) : 0, STs = els[ekey[e]].STH;
@@ -637,7 +728,7 @@ var FEM = (function () {
       for (a = 0; a < 8; a++) { n = conn[e * 8 + a] * 3; ue[3 * a] = u[n]; ue[3 * a + 1] = u[n + 1]; ue[3 * a + 2] = u[n + 2]; }
       for (c = 0; c < 8; c++) { n = conn[e * 8 + c]; for (a = 0; a < 6; a++) { var s2 = 0, r2 = a * 24; for (b = 0; b < 24; b++) s2 += SB2[c][r2 + b] * ue[b]; if (al2) for (b = 0; b < 8; b++) s2 += al2 * ST2[c][a * 8 + b] * Te[b]; var w2 = a < 3 ? 1 : 2, df = s2 - S[n * 6 + a]; eNum += w2 * df * df; eDen += w2 * s2 * s2; } }
     }
-    return { u: u, S: S, vm: vm, R: R, fsum: fsum, it: Math.min(it, maxIt), res: res, converged: (res < tol || bn === 0) && contactOK, eta: eDen > 0 ? Math.sqrt(eNum / eDen) : 0, freq: freq, con: con, thermal: thermal,
+    return { u: u, S: S, vm: vm, R: R, fsum: fsum, it: Math.min(it, maxIt), res: res, converged: (res < tol || bn === 0) && contactOK, eta: eDen > 0 ? Math.sqrt(eNum / eDen) : 0, freq: freq, dyn: dyn, con: con, thermal: thermal,
       hist: hist, nfree: nfree, nel: nel, ms: Date.now() - t0 };
   }
   return { buildMesh: buildMesh, region: region, assembleBC: assembleBC, loadTotal: loadTotal, supLine: supLine, solve: solve };
@@ -706,6 +797,16 @@ var TEMPLATES = {
       blk('Pelat penutup sayap atas', 700, 0, 400, 600, 200, 12, 0), blk('Pelat penutup sayap bawah', 700, 0, -12, 600, 200, 12, 0), blk('Pelat badan kiri', 800, 85, 100, 400, 10, 200, 0), blk('Pelat badan kanan', 800, 105, 100, 400, 10, 200, 0),
       blk('Pelat ujung', 2000, 0, 0, 15, 200, 400, 0)],
     sups: [fixS(0, 0)], loads: [load(11, 1, 0, 0, -40)], grav: false, h: 50, nmin: 1, elem: 'C3D8I', checks: [] }; },
+  machine: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Pondasi mesin 2500×2000×800', 0, 0, 0, 2500, 2000, 800, 1)],
+    sups: [{ block: 0, face: 4, type: 'spring', u1: true, u2: true, u3: true, kn: 0.05, kt: 0.025, nt: false }],
+    loads: [load(0, 5, 0, 0, -20, { patch: true, a: 1250, b: 1000, wa: 800, wb: 600, dyn: true }), load(0, 5, 0, 0, -60, { patch: true, a: 1250, b: 1000, wa: 800, wb: 600 })], grav: true, h: 125, nmin: 4, elem: 'C3D8I',
+    dyn: { on: 1, type: 'harm', f: 15, t1: 0.5, zeta: 5, nv: 8, T: 0, dt: 0 }, checks: [] }; },
+  gust: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Tiang beton 400×400×6000', 0, 0, 0, 400, 400, 6000, 1)],
+    sups: [fixS(0, 4)], loads: [load(0, 0, 1.2, 0, 0, { mode: 'press', dyn: true })], grav: true, h: 100, nmin: 3, elem: 'C3D8I',
+    dyn: { on: 1, type: 'pulse', f: 5, t1: 0.6, zeta: 3, nv: 8, T: 0, dt: 0 }, checks: [{ block: 0, type: 'col', kf: 2 }] }; },
+  surge: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Dinding 300', 0, 0, 0, 300, 1000, 3000, 1), blk('Telapak', -600, 0, -400, 1800, 1000, 400, 1)],
+    sups: [fixS(1, 4)], loads: [load(0, 1, -30, 0, 0, { mode: 'press', dyn: true })], grav: true, h: 100, nmin: 3, elem: 'C3D8I',
+    dyn: { on: 1, type: 'step', f: 5, t1: 0.1, zeta: 2, nv: 8, T: 0, dt: 0 }, checks: [{ block: 0, type: 'slab', tD: 16, ts: 150 }] }; },
   empty: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Blok 1', 0, 0, 0, 1000, 200, 200, 1)], sups: [fixS(0, 0)], loads: [load(0, 1, 0, 0, -10)], grav: false, h: 50, nmin: 3, elem: 'C3D8I' }; }
 };
 
@@ -713,6 +814,7 @@ var TPL_META = [
   ['Verifikasi & dasar', [['cant', 'Kantilever baja', 'Beban ujung, dibandingkan Timoshenko'], ['beam2', 'Balok dua tumpuan', 'Beton, tumpuan garis sendi dan rol, beban merata'], ['empty', 'Kosong', 'Satu blok untuk mulai dari nol']]],
   ['Gedung beton', [['portal', 'Portal', 'Dua kolom + balok, gravitasi dan beban lateral'], ['bc', 'Balok–kolom', 'Kolom dengan balok kantilever'], ['flat', 'Pelat datar 4 kolom', 'Flat slab dengan beban merata'], ['corbel', 'Konsol pendek', 'Corbel pada kolom, beban petak']]],
   ['Geoteknik & jalan', [['pave', 'Jalan rigid', 'Pelat di atas pegas, beban roda, vs Westergaard'], ['footing', 'Pondasi telapak', 'Telapak + pedestal, V dan H, tanah tanpa tarik'], ['pilecap', 'Pile cap 4 tiang', 'Cap tebal di atas empat tiang'], ['rwall', 'Dinding penahan tanah', 'Kantilever, tekanan tanah segitiga, strip 1 m'], ['culvert', 'Box culvert', 'Kotak tertutup, tekanan tanah samping, strip 1 m']]],
+  ['Dinamik (riwayat waktu)', [['machine', 'Pondasi mesin', 'Beban harmonik 15 Hz di atas pegas tanah'], ['gust', 'Tiang kena hembusan angin', 'Tekanan pulsa setengah sinus 0,6 s'], ['surge', 'Dinding kena lonjakan tekanan', 'Tekanan 30 kPa tiba-tiba, DAF mendekati 2']]],
   ['Sambungan baja (las, tanpa baut)', [['wf', 'Momen: tanpa pengaku', 'Balok WF dilas ke sayap kolom H'], ['wfstiff', 'Momen: dengan pengaku', 'Sama, ditambah continuity plate'], ['fin', 'Geser: fin plate', 'Hanya badan balok yang tersambung'], ['base', 'Pelat dasar kolom', 'Kolom H di atas pedestal beton'], ['splice', 'Sambungan lewatan', 'Dua segmen balok dengan pelat penutup']]]
 ];
 
@@ -2380,7 +2482,7 @@ const FN = ['X−', 'X+', 'Y−', 'Y+', 'Z−', 'Z+'], AXN = ['X', 'Y', 'Z'], MA
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = v => { if (v === 0) return '0'; const a = Math.abs(v); return (a < 1e-3 || a >= 1e5) ? v.toExponential(2) : String(+v.toPrecision(4)); };
 const clone = o => JSON.parse(JSON.stringify(o, (k, v) => k[0] === '_' ? undefined : v));
-let noWorker = false;
+let noWorker = false, playing = false, playIdx = -1, playT0 = 0;
 let M = null, mesh = null, bcs = null, result = null, busy = false, worker = null, preset = null;
 
 /* ---------- model editor ---------- */
@@ -2417,15 +2519,20 @@ function renderLists() {
     ${sel(`loads.${i}.mode`, 'Jenis beban', [['force', 'Gaya total (kN)'], ['press', 'Merata per luas (kPa = kN/m²)'], ['line', 'Merata per panjang (kN/m)'], ['tri', 'Segitiga: tekanan tanah / air (kPa)']], false)}
     <div class="row">${['x', 'y', 'z'].map(c => num(`loads.${i}.f${c}`, (l.mode && l.mode !== 'force' ? 'q' : 'F') + c, LUNIT[l.mode] || 'kN')).join('')}</div>
     ${l.mode === 'press' ? '<p class="note">Bekerja di seluruh muka (atau petak). Arah ke bawah = qz negatif.</p>' : l.mode === 'line' ? '<p class="note">Sepanjang sisi panjang muka (atau petak), disebar selebar muka itu.</p>' : l.mode === 'tri' ? '<p class="note">Nilai yang diisi = tekanan di dasar (mis. Ka·γ·H). Naik linear dari nol di puncak muka ke nilai itu di dasar.</p>' : ''}
+    ${M.dyn.on ? chk(`loads.${i}.dyn`, 'Dinamik (dikalikan fungsi waktu)') : ''}
     ${chk(`loads.${i}.patch`, 'Hanya di petak (mis. tapak roda)', true)}
     ${l.patch ? `<div class="row two">${num(`loads.${i}.a`, 'Pusat ' + AXN[pa[0]], 'mm')}${num(`loads.${i}.b`, 'Pusat ' + AXN[pa[1]], 'mm')}${num(`loads.${i}.wa`, 'Lebar ' + AXN[pa[0]], 'mm', 'min="0"')}${num(`loads.${i}.wb`, 'Lebar ' + AXN[pa[1]], 'mm', 'min="0"')}</div><p class="note">Pusat diukur dari sudut terkecil blok.</p>` : ''}</div>`; }).join('');
+  const dy = M.dyn; $('dynBox').innerHTML = sel('dyn.on', 'Jenis analisis', [[0, 'Statik'], [1, 'Dinamik: riwayat waktu']]) + (dy.on ? sel('dyn.type', 'Fungsi waktu beban', [['harm', 'Harmonik sin(2πft): mesin, bor, getaran'], ['step', 'Tiba-tiba lalu tetap: lonjakan tekanan'], ['ramp', 'Naik linear lalu tetap'], ['pulse', 'Pulsa setengah sinus: hembusan angin, benturan'], ['tri', 'Segitiga turun: ledakan']], false) +
+    `<div class="row">${dy.type === 'harm' ? num('dyn.f', 'Frekuensi f', 'Hz', 'min="0"') : dy.type === 'step' ? '' : num('dyn.t1', 'Durasi t₁', 's', 'min="0"')}${num('dyn.zeta', 'Redaman ζ', '%', 'min="0"')}${num('dyn.nv', 'Vektor Ritz', '', 'min="1" max="20" step="1"')}</div>
+    <div class="row two">${num('dyn.T', 'Lama analisis', 's', 'min="0"')}${num('dyn.dt', 'Langkah waktu', 's', 'min="0"')}</div>
+    <p class="note">Centang “Dinamik” di kartu beban yang berubah terhadap waktu; beban lain dan berat sendiri tetap statik. Lama dan langkah waktu 0 = otomatis.</p>` : '');
   document.querySelectorAll('#left>details [data-p]:not([data-p*="."])').forEach(el => { const v = get(el.dataset.p); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; });
   if (act) { const el = document.querySelector(`[data-p="${act}"]`); if (el) el.focus(); }
 }
 const TPL_NAME = {}; TPL_META.forEach(g => g[1].forEach(t => TPL_NAME[t[0]] = t[1]));
 function markPreset(k) { preset = k; $('tplName').textContent = k ? TPL_NAME[k] : 'Model sendiri'; document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', b.dataset.preset === k)); }
 const META = { project: 'Proyek tanpa judul', location: '', docno: 'FEM-CAL-001', rev: '0', prepared: '', checked: '', approved: '' };
-function loadModel(m, k) { M = clone(m); M.meta = Object.assign({}, META, M.meta); M.mats.forEach(x => { if (!isFinite(x.alpha)) x.alpha = x.type === 'steel' ? 1.2e-5 : 1e-5; }); M.blocks.forEach(b => { if (!isFinite(b.dT)) b.dT = 0; if (!isFinite(b.dTg)) b.dTg = 0; }); M.checks = (M.checks || []).filter(c => M.blocks[c.block]).map(c => Object.assign({}, CDEF, c)); document.querySelectorAll('[data-m]').forEach(el => el.value = M.meta[el.dataset.m]); markPreset(k); renderLists(); renderChecks(); rebuild(true); }
+function loadModel(m, k) { M = clone(m); M.meta = Object.assign({}, META, M.meta); M.dyn = Object.assign({ on: 0, type: 'harm', f: 5, t1: 0.5, zeta: 5, nv: 8, T: 0, dt: 0 }, M.dyn); M.mats.forEach(x => { if (!isFinite(x.alpha)) x.alpha = x.type === 'steel' ? 1.2e-5 : 1e-5; }); M.blocks.forEach(b => { if (!isFinite(b.dT)) b.dT = 0; if (!isFinite(b.dTg)) b.dTg = 0; }); M.checks = (M.checks || []).filter(c => M.blocks[c.block]).map(c => Object.assign({}, CDEF, c)); document.querySelectorAll('[data-m]').forEach(el => el.value = M.meta[el.dataset.m]); markPreset(k); renderLists(); renderChecks(); rebuild(true); }
 function validate() {
   const bad = (o, ks) => ks.find(k => !isFinite(o[k]));
   if (!M.blocks.length) return 'Tambahkan minimal satu blok.';
@@ -2433,6 +2540,7 @@ function validate() {
   for (const m of M.mats) { if (bad(m, ['E', 'nu', 'rho', 'fs', 'alpha'])) return `Material “${m.name}”: ada angka kosong.`; if (m.E <= 0 || m.nu < 0 || m.nu >= .5) return `Material “${m.name}”: E > 0 dan 0 ≤ ν < 0,5.`; }
   for (const s of M.sups) if (s.type === 'spring' && (bad(s, ['kn', 'kt']) || s.kn < 0 || s.kt < 0)) return 'Pegas: isi k normal dan k geser (≥ 0).';
   for (const l of M.loads) { if (bad(l, ['fx', 'fy', 'fz'])) return 'Beban: ada angka kosong.'; if (l.patch && (bad(l, ['a', 'b', 'wa', 'wb']) || l.wa <= 0 || l.wb <= 0)) return 'Petak beban: isi pusat dan lebar (> 0).'; }
+  if (M.dyn.on) { const d = M.dyn; if (['f', 't1', 'zeta', 'nv', 'T', 'dt'].some(k => !isFinite(d[k]))) return 'Analisis dinamik: ada isian kosong (isi 0 untuk otomatis).'; if (d.type === 'harm' ? !(d.f > 0) : d.type !== 'step' && !(d.t1 > 0)) return 'Analisis dinamik: frekuensi atau durasi harus > 0.'; }
   if (!(M.h > 0)) return 'Ukuran elemen harus > 0.'; if (!(M.nmin >= 1)) return 'Min. elemen per sisi ≥ 1.';
   return null;
 }
@@ -2499,10 +2607,12 @@ function buildScene(fit) {
   if (fit) { const c = new THREE.Vector3(...bbox.map(b => (b[0] + b[1]) / 2)); controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(.75, -1.5, .7).normalize().multiplyScalar(diag * 2.3)); camera.near = diag / 200; camera.far = diag * 40; camera.updateProjectionMatrix(); }
   dirty = true;
 }
-function updatePos() { const a = pos.array, X = mesh.X, s = result && !forcePreview ? scale * anim : 0, u = result && result.u; if (u) for (let i = 0; i < a.length; i++) a[i] = X[i] + s * u[i]; else a.set(X); pos.needsUpdate = true; }
+function updatePos() { const a = pos.array, X = mesh.X, s = result && !forcePreview ? scale * anim : 0, u = result && result.u;
+  if (u && !forcePreview && result.dyn && playIdx >= 0) { const us = result.dyn.us, fr = result.dyn.frames[playIdx]; for (let i = 0; i < a.length; i++) a[i] = X[i] + s * (us[i] + fr[i]); pos.needsUpdate = true; return; } if (u) for (let i = 0; i < a.length; i++) a[i] = X[i] + s * u[i]; else a.set(X); pos.needsUpdate = true; }
 function tick() {
   if (!GL) return;
   requestAnimationFrame(tick);
+  if (playing && result && result.dyn) { const n = result.dyn.frames.length, k = Math.floor(((performance.now() - playT0) / 5000 % 1) * n); if (k !== playIdx) { playIdx = k; $('dynT').value = k; $('dynTl').textContent = fmt(result.dyn.ftime[k]) + ' s'; dirty = true; } }
   if (anim !== 1 || vel !== 0) { const w = 11, dt = 1 / 60; vel += (w * w * (1 - anim) - 2 * w * vel) * dt; anim += vel * dt; if (Math.abs(1 - anim) < 1e-4 && Math.abs(vel) < 1e-3) { anim = 1; vel = 0; } dirty = true; }
   if (dirty && pos) { updatePos(); if (anim === 1) { surf.geometry.computeBoundingSphere(); surf.geometry.computeBoundingBox(); } dirty = false; }
   controls.update(); sun.position.copy(camera.position); renderer.render(scene, camera);
@@ -2578,7 +2688,7 @@ function rebuild(fit) {
 }
 function setResultUI(on) {
   $('field').disabled = $('sc').disabled = $('btnCsv').disabled = $('btnPdf').disabled = !on;
-  if (!on) { $('stats').innerHTML = '<dt>Hasil</dt><dd>belum ada</dd>'; $('theoryBox').hidden = true; $('scLbl').textContent = '—'; drawConv(null); $('probe').style.opacity = 0; if (M && M.checks) { runChecks(); showValidity(); } }
+  if (!on) { $('stats').innerHTML = '<dt>Hasil</dt><dd>belum ada</dd>'; $('theoryBox').hidden = true; $('scLbl').textContent = '—'; drawConv(null); $('probe').style.opacity = 0; playing = false; playIdx = -1; if ($('dynBoxR')) $('dynBoxR').hidden = true; if (M && M.checks) { runChecks(); showValidity(); } }
 }
 function solve() {
   if (busy || !mesh || $('btnSolve').disabled) return; const m = clone(M);
@@ -2590,10 +2700,10 @@ function solve() {
     result = r; let um = 0; for (let n = 0; n < mesh.nn; n++) um = Math.max(um, Math.hypot(r.u[n * 3], r.u[n * 3 + 1], r.u[n * 3 + 2]));
     r.umax = um; autoScale = um > 0 ? .08 * diag / um : 1; $('sc').value = 1; scale = autoScale; $('scLbl').textContent = '×' + fmt(scale);
     $('status').innerHTML = r.converged ? `<span class="ok">Konvergen</span> · ${r.it} iterasi · ${(r.ms / 1000).toFixed(2)} s` : `<span class="warn">Belum konvergen</span> setelah ${r.it} iterasi (residual ${r.res.toExponential(1)}). Cek tumpuan: mungkin masih ada arah yang lepas.`;
-    setResultUI(true); paint(); report(); drawConv(r.hist); runChecks(); showValidity();
+    setResultUI(true); paint(); report(); drawConv(r.hist); runChecks(); showValidity(); showDyn();
     if (reduce) { anim = 1; vel = 0; } else { anim = 0; vel = 0; } dirty = true;
   };
-  const prog = p => { $('status').textContent = `PCG iterasi ${p.it} · residual ${p.res.toExponential(1)}`; $('bar').firstElementChild.style.width = Math.min(96, Math.max(4, -Math.log10(p.res) / 8 * 100)) + '%'; };
+  const prog = p => { if (p.steps) { $('status').textContent = `Dinamik: vektor Ritz ${p.step} / ${p.steps}`; $('bar').firstElementChild.style.width = (p.step / p.steps * 100) + '%'; return; } $('status').textContent = `PCG iterasi ${p.it} · residual ${p.res.toExponential(1)}`; $('bar').firstElementChild.style.width = Math.min(96, Math.max(4, -Math.log10(p.res) / 8 * 100)) + '%'; };
   try {
     if (noWorker) throw 0;
     if (!worker) {
@@ -2622,7 +2732,8 @@ function validity() {
     else { const bad = c.tens > 1e-3 * Math.max(c.pMax, 1e-9); add('Kontak tanah', 'Soil contact', bad ? `pegas menarik sampai ${fmt(c.tens * 1e3)} kPa` : `tidak ada pegas yang menarik · tekanan maks ${fmt(c.pMax * 1e3)} kPa`, bad ? `springs in tension up to ${fmt(c.tens * 1e3)} kPa` : `no spring in tension, max pressure ${fmt(c.pMax * 1e3)} kPa`, !bad, bad ? 'Tidak berlaku: centang “Tanpa tarik” di tumpuan pegas' : 'Berlaku', bad ? 'Not valid: enable no-tension springs' : 'Valid'); } }
   const th = M.blocks.filter(b => b.dT || b.dTg); add('Temperatur', 'Temperature', th.length ? th.map(b => `${b.name}: ΔT ${b.dT} °C, gradien ${b.dTg} °C`).join('; ') : 'tidak ada beban temperatur', th.length ? th.map(b => `${b.name}: ΔT ${b.dT} °C, gradient ${b.dTg} °C`).join('; ') : 'no temperature load defined', true, th.length ? 'Dihitung' : '—', th.length ? 'Computed' : '—');
   const st = chkRes.filter(x => x && x.type === 'col').map(x => x.stab); if (st.length) { const q = Math.max(...st); add('Stabilitas kolom (tekuk)', 'Column stability (buckling)', `Pu / (0,75 Pc) = ${q.toFixed(2)}`, `Pu / (0.75 Pc) = ${q.toFixed(2)}`, q < 1, q < 1 ? 'Dihitung: momen diperbesar δ di cek kolom' : 'Tidak stabil', q < 1 ? 'Computed: moments magnified by δ in the column check' : 'Unstable'); }
-  add('Dinamik', 'Dynamics', r.freq > 0 ? `analisis statik · frekuensi dasar ≈ ${fmt(r.freq)} Hz (Rayleigh, batas atas)` : 'analisis statik', r.freq > 0 ? `static analysis; fundamental frequency ≈ ${fmt(r.freq)} Hz (Rayleigh upper bound from the static shape)` : 'static analysis', true, 'Estimasi', 'Estimate');
+  if (r.dyn) add('Dinamik', 'Dynamics', `riwayat waktu, ${r.dyn.nv} vektor Ritz · f = ${r.dyn.freqs.slice(0, 3).map(fmt).join(', ')} Hz · DAF = ${r.dyn.daf.toFixed(2)}`, `modal time history on ${r.dyn.nv} Ritz vectors; f = ${r.dyn.freqs.slice(0, 3).map(fmt).join(', ')} Hz; DAF = ${r.dyn.daf.toFixed(2)}`, true, 'Dihitung', 'Computed');
+  else add('Dinamik', 'Dynamics', r.freq > 0 ? `analisis statik · frekuensi dasar ≈ ${fmt(r.freq)} Hz (Rayleigh, batas atas)` : 'analisis statik', r.freq > 0 ? `static analysis; fundamental frequency ≈ ${fmt(r.freq)} Hz (Rayleigh upper bound from the static shape)` : 'static analysis', true, 'Estimasi', 'Estimate');
   const e = r.eta * 100; add('Galat diskretisasi tegangan', 'Stress discretisation error', `η = ${e.toFixed(1)} %`, null, e <= 25, e <= 10 ? 'Mesh baik' : e <= 25 ? 'Mesh kasar' : 'Haluskan mesh', e <= 10 ? 'Good mesh' : e <= 25 ? 'Coarse mesh' : 'Refine the mesh');
   return rows;
 }
@@ -2643,7 +2754,7 @@ function report() {
     if (m.type === 'steel') { const sf = m.fs / Math.max(x.vm, 1e-12); h += `<dt>S Mises maks</dt><dd>${fmt(x.vm)} MPa</dd><dt>fy / Mises</dt><dd class="${cl(sf)}">${rt(sf)}</dd>`; }
     else { const fr = .62 * Math.sqrt(m.fs), a = fr / Math.max(x.s1, 1e-12), b = m.fs / Math.max(-x.s3, 1e-12);
       h += `<dt>Tarik maks (S1)</dt><dd>${fmt(x.s1)} MPa</dd><dt>fr / S1, fr = 0,62√fc′ = ${fmt(fr)}</dt><dd class="${cl(a)}">${rt(a)}</dd><dt>Tekan maks (S3)</dt><dd>${fmt(x.s3)} MPa</dd><dt>fc′ / |S3|</dt><dd class="${cl(b)}">${rt(b)}</dd>`; } });
-  h += `<dt style="grid-column:1/-1;margin-top:.35rem"></dt><dt>ΣBeban (kN)</dt><dd>${kN(r.fsum[0])}, ${kN(r.fsum[1])}, ${kN(r.fsum[2])}</dd><dt>ΣReaksi (kN)</dt><dd>${kN(r.R[0])}, ${kN(r.R[1])}, ${kN(r.R[2])}</dd>` +
+  h += `<dt style="grid-column:1/-1;margin-top:.35rem"></dt><dt>ΣBeban (kN)</dt><dd>${kN(r.fsum[0])}, ${kN(r.fsum[1])}, ${kN(r.fsum[2])}</dd><dt>ΣReaksi${r.dyn ? ' statik' : ''} (kN)</dt><dd>${kN(r.R[0])}, ${kN(r.R[1])}, ${kN(r.R[2])}</dd>` +
     `<dt>Frekuensi dasar (Rayleigh)</dt><dd>${r.freq > 0 ? '≈ ' + fmt(r.freq) + ' Hz' : '—'}</dd><dt>Galat keseimbangan</dt><dd class="${eq < 1e-4 ? 'ok' : 'warn'}">${(eq * 100).toExponential(1)} %</dd><dt>DOF bebas</dt><dd>${r.nfree.toLocaleString('id')}</dd><dt>Residual akhir</dt><dd>${r.res.toExponential(1)}</dd>`;
   $('stats').innerHTML = h; r.sum = { ext, eq };
   // hand-calc comparison for the two textbook templates (while their structure is unchanged)
@@ -2666,6 +2777,26 @@ function report() {
   r.theory = rows ? { rows, txt } : null;
   $('theoryBox').hidden = !rows;
   if (rows) { $('theory').innerHTML = rows.map(([n, a, t]) => { const d = (a - t) / t * 100; return `<tr><td>${n}</td><td>${fmt(a)}</td><td>${fmt(t)}</td><td class="${Math.abs(d) < 5 ? 'ok' : 'warn'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</td></tr>`; }).join(''); $('formula').textContent = txt; }
+}
+const DTYPE = { harm: 'Harmonic sin(2πft)', step: 'Suddenly applied, then constant', ramp: 'Linear ramp, then constant', pulse: 'Half-sine pulse', tri: 'Triangular decay' };
+function drawDyn(cv, d, ink, mute) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, n = d.t.length, T = d.t[n - 1] || 1; g.clearRect(0, 0, W, H); g.font = '18px system-ui';
+  let lo = Math.min(0, d.uqs), hi = Math.max(0, d.uqs); for (let i = 0; i < n; i++) { if (d.u[i] < lo) lo = d.u[i]; if (d.u[i] > hi) hi = d.u[i]; }
+  const pad = (hi - lo) * .08 || 1, x = t => 16 + (W - 32) * t / T, y = v => 30 + (H - 62) * (hi + pad - v) / (hi - lo + 2 * pad);
+  g.strokeStyle = mute; g.lineWidth = 1; g.beginPath(); g.moveTo(16, y(0)); g.lineTo(W - 16, y(0)); g.stroke();
+  g.setLineDash([7, 6]); g.strokeStyle = '#ff9f0a'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, y(d.uqs)); g.lineTo(W - 16, y(d.uqs)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#0a84ff'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < n; i++) i ? g.lineTo(x(d.t[i]), y(d.u[i])) : g.moveTo(x(d.t[i]), y(d.u[i])); g.stroke();
+  g.fillStyle = '#0a84ff'; g.beginPath(); g.arc(x(d.peakT), y(d.u.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0)), 5, 0, 7); g.fill();
+  g.fillStyle = ink; g.fillText(`U${d.comp + 1} dinamik (mm), node ${d.mon + 1}`, 18, 20); g.fillStyle = '#ff9f0a'; g.fillText('statik-ekuivalen', W - 170, 20);
+  g.fillStyle = mute; g.fillText('0', 18, H - 8); g.textAlign = 'right'; g.fillText(fmt(T) + ' s', W - 16, H - 8); g.textAlign = 'left';
+}
+function showDyn() {
+  const box = $('dynBoxR'), d = result && result.dyn; box.hidden = !d; playing = false; playIdx = -1; $('btnPlay').textContent = 'Putar animasi'; if (!d) return;
+  drawDyn($('dynCv'), d, '#e8eaee', '#6b717b'); const X = mesh.X, n = d.mon;
+  $('dynStats').innerHTML = `<dt>Titik pantau (x, y, z)</dt><dd>${fmt(X[n * 3])}, ${fmt(X[n * 3 + 1])}, ${fmt(X[n * 3 + 2])}</dd><dt>Frekuensi alami (Hz)</dt><dd>${d.freqs.slice(0, 4).map(fmt).join(' · ')}</dd>` +
+    `<dt>U statik-ekuivalen</dt><dd>${fmt(d.uqs)} mm</dd><dt>|U| dinamik puncak</dt><dd>${fmt(d.peak)} mm @ ${fmt(d.peakT)} s</dd><dt>Faktor amplifikasi (DAF)</dt><dd class="${d.daf > 1.5 ? 'warn' : 'ok'}">${d.daf.toFixed(2)}</dd>` +
+    `<dt>Langkah waktu</dt><dd>${d.dt.toExponential(1)} s × ${d.steps}</dd>${d.capped ? '<dt class="warn" style="grid-column:1/-1">Langkah dibatasi 40.000; langkah waktu diperbesar.</dt>' : ''}`;
+  $('dynT').max = d.frames.length - 1; $('dynT').value = 0; $('dynTl').textContent = 'puncak';
 }
 function drawConv(h) {
   const c = $('conv'), g = c.getContext('2d'), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
@@ -2713,6 +2844,7 @@ function exportInp() {
   if (bnd.length) o.push('*BOUNDARY', ...bnd);
   if (M.blocks.some(b => b.dT || b.dTg)) o.push('** NOTE: temperature loads of the SolidCalc model are NOT included in this file');
   if (M.sups.some(s => s.nt)) o.push('** NOTE: no-tension springs are exported as ordinary linear springs');
+  if (M.dyn.on) o.push('** NOTE: the dynamic analysis is NOT exported; all loads are written as static CLOADs');
   o.push('*STEP', '*STATIC', '*CLOAD'); const f = bcs.f; for (let i = 0; i < f.length; i++) if (f[i] !== 0) o.push(`${Math.floor(i / 3) + 1}, ${i % 3 + 1}, ${f[i]}`);
   o.push('*NODE FILE', 'U, RF', '*EL FILE', 'S', '*END STEP', ''); download('solidcalc-model.inp', o.join('\n'));
 }
@@ -2785,13 +2917,19 @@ async function buildReport() {
   <h3>3.2 Materials</h3>${tbl(['Material', 'Type', '#E (MPa)', '#ν', '#ρ (kg/m³)', '#α (1/°C)', '#Strength (MPa)'], M.mats.filter((m, i) => r.sum.ext[i].used).map(m => [esc(m.name), m.type === 'steel' ? 'Steel' : 'Concrete', fmt(m.E), m.nu, fmt(m.rho), m.alpha, (m.type === 'steel' ? 'f<sub>y</sub> = ' : 'f<sub>c</sub>′ = ') + fmt(m.fs)]))}
   <h3>3.3 Supports</h3>${tbl(['#No.', 'Block', 'Face', 'Condition'], M.sups.map((s, i) => [i + 1, esc(M.blocks[s.block].name), FN[s.face], supTxt(s)]))}
   <h3>3.4 Loads</h3>${tbl(['#No.', 'Block', 'Face', 'Area', 'Type', 'Value (x, y, z)', '#Resultant (kN)'], M.loads.map((l, i) => { const rg = FEM.region(M, mesh, l.block, l.face, l), F = rg.area ? FEM.loadTotal(M, l, rg) : [0, 0, 0];
-    return [i + 1, esc(M.blocks[l.block].name), FN[l.face], l.patch ? `Patch ${fmt(l.wa)} × ${fmt(l.wb)} mm at (${fmt(l.a)}, ${fmt(l.b)})` : 'Full face', LNAME[l.mode] || LNAME.force, `${fmt(l.fx)}, ${fmt(l.fy)}, ${fmt(l.fz)} ${LUNIT[l.mode] || 'kN'}`, `${kN(F[0])}, ${kN(F[1])}, ${kN(F[2])}`]; }))}
+    return [i + 1, esc(M.blocks[l.block].name), FN[l.face], l.patch ? `Patch ${fmt(l.wa)} × ${fmt(l.wb)} mm at (${fmt(l.a)}, ${fmt(l.b)})` : 'Full face', (LNAME[l.mode] || LNAME.force) + (M.dyn.on && l.dyn ? ' (dynamic)' : ''), `${fmt(l.fx)}, ${fmt(l.fy)}, ${fmt(l.fz)} ${LUNIT[l.mode] || 'kN'}`, `${kN(F[0])}, ${kN(F[1])}, ${kN(F[2])}`]; }))}
   <p>Self-weight: ${M.grav ? 'included (g = 9.81 m/s², −Z direction)' : 'not included'}.</p>
   <h3>3.5 Mesh</h3>${tbl(['#Elements', '#Nodes', '#Free DOF', 'Element edge (mm)', '#Max. aspect ratio'], [[mesh.nel, used, r.nfree, `${fmt(mesh.dmin)} to ${fmt(mesh.dmax)}`, mesh.arMax.toFixed(1)]])}
   <h2>4. Results</h2>${figs.slice(1).map((f, i) => fig(f, i + 1)).join('')}
   <h3>4.1 Stress extremes by material</h3>${tbl(['Material', 'Quantity', '#Value (MPa)', 'Reference (MPa)', '#Ratio'], matRows)}
   <h3>4.2 Equilibrium check</h3>${tbl(['Quantity', '#X (kN)', '#Y (kN)', '#Z (kN)'], [['Applied load ΣF', ...r.fsum.map(kN)], ['Reactions ΣR', ...r.R.map(kN)]])}
   <p>Maximum displacement |U|<sub>max</sub> = ${fmt(r.umax)} mm.</p>
+  ${r.dyn ? (() => { const d = r.dyn, D = M.dyn, cv = document.createElement('canvas'); cv.width = 900; cv.height = 300; drawDyn(cv, d, '#111111', '#888888');
+    return `<h3>4.3 Dynamic response</h3><p>Loads marked dynamic are multiplied by the time function; all other loads and self-weight stay static. The response is computed by modal superposition on ${d.nv} load-dependent Ritz vectors (lumped mass), each mode integrated with the Newmark average-acceleration method and ${(d.zeta * 100).toFixed(1)} % modal damping. Figures, stresses and the reinforced-concrete checks refer to the instant of peak response (static plus dynamic). The equilibrium check in 4.2 covers the static loads only.</p>` +
+      tbl(['Item', 'Value'], [['Time function', DTYPE[D.type] + (D.type === 'harm' ? `, f = ${D.f} Hz` : D.type === 'step' ? '' : `, t₁ = ${D.t1} s`)], ['Dynamic load amplitude ΣF (kN)', d.fsum.map(kN).join(', ')], ['Natural frequencies from the Ritz basis (Hz)', d.freqs.slice(0, 6).map(fmt).join(', ')],
+        ['Time step × steps, duration', `${d.dt.toExponential(1)} s × ${d.steps}, ${fmt(d.T)} s`], ['Monitor point', `node ${d.mon + 1} at (${fmt(mesh.X[d.mon * 3])}, ${fmt(mesh.X[d.mon * 3 + 1])}, ${fmt(mesh.X[d.mon * 3 + 2])}) mm, U${d.comp + 1}`],
+        ['Static-equivalent displacement (load applied slowly)', fmt(d.uqs) + ' mm'], ['Peak dynamic displacement', `${fmt(d.peak)} mm at t = ${fmt(d.peakT)} s`], ['Dynamic amplification factor (DAF)', d.daf.toFixed(2)]]) +
+      `<figure><img src="${cv.toDataURL('image/png')}" style="width:100%;border:1px solid #999" alt=""><figcaption>Dynamic displacement at the monitor point against time (blue) and the static-equivalent value (orange, dashed).</figcaption></figure>`; })() : ''}
   ${rc}
   ${r.theory ? `<h2>${nRC}. Hand-calculation check</h2>${tbl(['Quantity', '#FEM', '#Hand calculation', '#Difference'], r.theory.rows.map(([n0, a, t, en]) => [en || n0, fmt(a), fmt(t), ((a - t) / t * 100).toFixed(1) + ' %']))}<pre>${esc(r.theory.txt)}</pre>` : ''}
   <h2>${nRC + (r.theory ? 1 : 0)}. Checks of the analysis assumptions</h2>${tbl(['Assumption', 'Computed', 'Status'], val.map(v => [esc(v.en), esc(v.ven), esc(v.sen)]))}
@@ -2914,6 +3052,8 @@ $('right').addEventListener('input', e => { const cp = e.target.dataset.c;
 $('right').addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'btnAddChk') M.checks.push(Object.assign({}, CDEF, { block: 0, type: guessType(0) })); else if (t.dataset.delc) M.checks.splice(+t.dataset.delc, 1); else return; renderChecks(); showValidity(); saveLocal(); });
 $('btnPdf').addEventListener('click', async () => { await buildReport(); window.print(); });
+$('btnPlay').addEventListener('click', () => { if (!result || !result.dyn) return; playing = !playing; playT0 = performance.now(); $('btnPlay').textContent = playing ? 'Jeda' : 'Putar animasi'; if (playing && reduce) { playing = false; $('btnPlay').textContent = 'Putar animasi'; } });
+$('dynT').addEventListener('input', () => { if (!result || !result.dyn) return; playing = false; $('btnPlay').textContent = 'Putar animasi'; playIdx = +$('dynT').value; $('dynTl').textContent = fmt(result.dyn.ftime[playIdx]) + ' s'; dirty = true; });
 $('btnAbout').addEventListener('click', () => $('about').showModal());
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') solve(); });
 
