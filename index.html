@@ -306,7 +306,7 @@ dialog p{font-size:.88rem}
   <p>Ini solver FEM solid 3D sungguhan, tapi cakupannya jauh lebih sempit dari Abaqus atau ANSYS. Pakai untuk belajar, cek cepat, dan pra-desain. Bukan pengganti perangkat lunak tervalidasi atau penilaian insinyur.</p>
   <h4>Yang dihitung</h4>
   <ul>
-    <li>FEM solid linear statik: banyak blok dan material, tumpuan kekang atau pegas Winkler, beban gaya, merata, petak, berat sendiri.</li>
+    <li>FEM solid linear statik: banyak blok dan material, tumpuan jepit, sendi garis, rol garis, atau pegas Winkler, beban gaya, merata, petak, berat sendiri.</li>
     <li>Temperatur: ΔT seragam dan gradien atas–bawah per blok (melenting/curling perkerasan).</li>
     <li>Kontak tanah tanpa tarik: pegas yang menarik dilepas otomatis, jadi pelat bisa terangkat.</li>
     <li>Cek tulangan beton: lentur, geser, pons, P–M, kelangsingan (pembesaran momen), biaksial, momen retak, tegangan baja penampang retak, Ie, jarak tulangan kontrol retak.</li>
@@ -346,9 +346,16 @@ var FEM = (function () {
     var c = lo + (t ? ld.b : ld.a), w = (t ? ld.wb : ld.wa) / 2;
     return [Math.max(lo, c - w), Math.min(hi, c + w), ax];
   }
+  // line support (pin / roller) on a block face: the line runs along one in-plane axis at a position on the other
+  function supLine(m, s) {
+    var b = m.blocks[s.block], pa = inplane(FAX[s.face]), t = s.ldir === 0 || s.ldir === 1 ? s.ldir : (b[KL[pa[0]]] <= b[KL[pa[1]]] ? 0 : 1), along = pa[t], perp = pa[1 - t];
+    var at = b[K0[perp]] + (isFinite(s.lpos) && s.lpos !== null && s.lpos !== '' ? Math.max(0, Math.min(b[KL[perp]], +s.lpos)) : b[KL[perp]] / 2);
+    return { along: along, perp: perp, at: at, normal: FAX[s.face] };
+  }
   function gridLines(m, ax) {
     var v = [], i, j;
     m.blocks.forEach(function (b) { v.push(b[K0[ax]], b[K0[ax]] + b[KL[ax]]); });
+    (m.sups || []).forEach(function (s) { if ((s.type !== 'pin' && s.type !== 'roller') || !m.blocks[s.block]) return; var ln = supLine(m, s); if (ln.perp === ax) v.push(ln.at); });
     m.loads.forEach(function (ld) { if (!ld.patch || !m.blocks[ld.block]) return; for (var t = 0; t < 2; t++) { var r = patchRange(m, ld, t); if (r[2] === ax && r[1] > r[0]) v.push(r[0], r[1]); } });
     v.sort(function (a, b) { return a - b; });
     var span = v[v.length - 1] - v[0] || 1, u = [v[0]];
@@ -439,6 +446,9 @@ var FEM = (function () {
       for (q = 0; q < rg.A.length; q++) for (i = 0; i < 4; i++) { var n = rg.q[q * 4 + i] * 3;
         if (s.type === 'spring') { for (c = 0; c < 3; c++) ks[n + c] += (c === ax ? s.kn : s.kt) * rg.A[q] / 4;
           var o = sprMap[n + ax]; if (!o) { o = sprMap[n + ax] = { dof: n + ax, k: 0, sgn: s.face & 1 ? 1 : -1, kn: s.kn, tl: !!s.nt, on: true }; spr.push(o); } o.k += s.kn * rg.A[q] / 4; if (s.nt) o.tl = true; }
+        else if (s.type === 'pin' || s.type === 'roller') {
+          var ln = supLine(m, s), tolL = 1e-6 * (Math.abs(ln.at) + 1) + 1e-6; if (Math.abs(mesh.X[n + ln.perp] - ln.at) > tolL) continue;
+          if (s.type === 'pin') fixed[n] = fixed[n + 1] = fixed[n + 2] = 1; else { fixed[n + ln.normal] = 1; fixed[n + ln.along] = 1; } }
         else { if (s.u1) fixed[n] = 1; if (s.u2) fixed[n + 1] = 1; if (s.u3) fixed[n + 2] = 1; } }
     });
     return { f: f, ks: ks, fixed: fixed, spr: spr };
@@ -630,7 +640,7 @@ var FEM = (function () {
     return { u: u, S: S, vm: vm, R: R, fsum: fsum, it: Math.min(it, maxIt), res: res, converged: (res < tol || bn === 0) && contactOK, eta: eDen > 0 ? Math.sqrt(eNum / eDen) : 0, freq: freq, con: con, thermal: thermal,
       hist: hist, nfree: nfree, nel: nel, ms: Date.now() - t0 };
   }
-  return { buildMesh: buildMesh, region: region, assembleBC: assembleBC, loadTotal: loadTotal, solve: solve };
+  return { buildMesh: buildMesh, region: region, assembleBC: assembleBC, loadTotal: loadTotal, supLine: supLine, solve: solve };
 })();
 
 </script>
@@ -655,8 +665,9 @@ var TEMPLATES = {
       blk('Balok sayap atas', 300, 50, 2987, 2000, 200, 13, 0), blk('Balok sayap bawah', 300, 50, 2600, 2000, 200, 13, 0), blk('Balok badan', 300, 145, 2613, 2000, 10, 374, 0),
       blk('Pelat ujung', 2300, 50, 2600, 15, 200, 400, 0)],
     sups: [fixS(0, 4)], loads: [load(4, 5, 0, 0, -300), load(8, 1, 0, 0, -40)], grav: false, h: 75, nmin: 1, elem: 'C3D8I' }; },
-  beam2: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Balok 300×600', 0, 0, 0, 5000, 300, 600, 1), blk('Bantalan kiri', 0, 0, -50, 300, 300, 50, 0), blk('Bantalan kanan', 4700, 0, -50, 300, 300, 50, 0)],
-    sups: [fixS(1, 4), Object.assign(fixS(2, 4), { u1: false })], loads: [load(0, 5, 0, 0, -30, { mode: 'line' })], grav: true, h: 100, nmin: 3, elem: 'C3D8I', checks: [{ block: 0, type: 'beam', nt: 2, nb: 4 }] }; },
+  beam2: function () { var ln = function (type, pos) { return { block: 0, face: 4, type: type, ldir: 1, lpos: pos, u1: true, u2: true, u3: true, kn: 0.05, kt: 0.005 }; };
+    return { check: null, mats: [STEEL, CONC], blocks: [blk('Balok 300×600', 0, 0, 0, 5000, 300, 600, 1)],
+    sups: [ln('pin', 150), ln('roller', 4850)], loads: [load(0, 5, 0, 0, -30, { mode: 'line' })], grav: true, h: 100, nmin: 3, elem: 'C3D8I', checks: [{ block: 0, type: 'beam', nt: 2, nb: 4 }] }; },
   portal: function () { return { check: null, mats: [STEEL, CONC], blocks: [blk('Kolom kiri 400×400', 0, 0, 0, 400, 400, 4000, 1), blk('Kolom kanan 400×400', 6000, 0, 0, 400, 400, 4000, 1), blk('Balok 300×600', 400, 50, 3400, 5600, 300, 600, 1)],
     sups: [fixS(0, 4), fixS(1, 4)], loads: [load(2, 5, 0, 0, -40, { mode: 'line' }), load(0, 0, 60, 0, 0, { patch: true, a: 200, b: 3700, wa: 400, wb: 600 })], grav: true, h: 100, nmin: 3, elem: 'C3D8I',
     checks: [{ block: 0, type: 'col' }, { block: 1, type: 'col' }, { block: 2, type: 'beam', nt: 4, nb: 4 }] }; },
@@ -699,7 +710,7 @@ var TEMPLATES = {
 };
 
 var TPL_META = [
-  ['Verifikasi & dasar', [['cant', 'Kantilever baja', 'Beban ujung, dibandingkan Timoshenko'], ['beam2', 'Balok dua tumpuan', 'Beton di atas bantalan sendi–rol, beban merata'], ['empty', 'Kosong', 'Satu blok untuk mulai dari nol']]],
+  ['Verifikasi & dasar', [['cant', 'Kantilever baja', 'Beban ujung, dibandingkan Timoshenko'], ['beam2', 'Balok dua tumpuan', 'Beton, tumpuan garis sendi dan rol, beban merata'], ['empty', 'Kosong', 'Satu blok untuk mulai dari nol']]],
   ['Gedung beton', [['portal', 'Portal', 'Dua kolom + balok, gravitasi dan beban lateral'], ['bc', 'Balok–kolom', 'Kolom dengan balok kantilever'], ['flat', 'Pelat datar 4 kolom', 'Flat slab dengan beban merata'], ['corbel', 'Konsol pendek', 'Corbel pada kolom, beban petak']]],
   ['Geoteknik & jalan', [['pave', 'Jalan rigid', 'Pelat di atas pegas, beban roda, vs Westergaard'], ['footing', 'Pondasi telapak', 'Telapak + pedestal, V dan H, tanah tanpa tarik'], ['pilecap', 'Pile cap 4 tiang', 'Cap tebal di atas empat tiang'], ['rwall', 'Dinding penahan tanah', 'Kantilever, tekanan tanah segitiga, strip 1 m'], ['culvert', 'Box culvert', 'Kotak tertutup, tekanan tanah samping, strip 1 m']]],
   ['Sambungan baja (las, tanpa baut)', [['wf', 'Momen: tanpa pengaku', 'Balok WF dilas ke sayap kolom H'], ['wfstiff', 'Momen: dengan pengaku', 'Sama, ditambah continuity plate'], ['fin', 'Geser: fin plate', 'Hanya badan balok yang tersambung'], ['base', 'Pelat dasar kolom', 'Kolom H di atas pedestal beton'], ['splice', 'Sambungan lewatan', 'Dua segmen balok dengan pelat penutup']]]
@@ -2393,8 +2404,12 @@ function renderLists() {
     <div class="row two">${num(`mats.${i}.E`, 'E', 'MPa', 'min="1"')}${num(`mats.${i}.nu`, 'ν', 'Poisson', 'min="0" max="0.49"')}${num(`mats.${i}.rho`, 'ρ', 'kg/m³', 'min="0"')}${num(`mats.${i}.fs`, m.type === 'steel' ? 'fy' : 'fc′', 'MPa', 'min="1"')}${num(`mats.${i}.alpha`, 'α muai', '1/°C', 'min="0"')}</div></div>`).join('');
   $('sups').innerHTML = M.sups.map((s, i) => `<div class="card" role="group" aria-label="Tumpuan ${i + 1}"><div class="hd"><b style="flex:1;font-size:.84rem">Tumpuan ${i + 1}</b><button type="button" class="ic" data-del="sups.${i}" aria-label="Hapus tumpuan ${i + 1}">×</button></div>
     <div class="row two">${sel(`sups.${i}.block`, 'Blok', blockOpts())}${sel(`sups.${i}.face`, 'Muka', faceOpts)}</div>
-    ${sel(`sups.${i}.type`, 'Jenis', [['fix', 'Kekang perpindahan (U = 0)'], ['spring', 'Pegas tanah (Winkler)']], false)}
-    ${s.type === 'fix' ? `<div class="faces">${chk(`sups.${i}.u1`, 'U1 (X)')}${chk(`sups.${i}.u2`, 'U2 (Y)')}${chk(`sups.${i}.u3`, 'U3 (Z)')}</div>`
+    ${sel(`sups.${i}.type`, 'Jenis', [['fix', 'Jepit / kekang seluruh muka'], ['pin', 'Sendi (garis)'], ['roller', 'Rol (garis)'], ['spring', 'Pegas tanah (Winkler)']], false)}
+    ${s.type === 'pin' || s.type === 'roller' ? (() => { const pa = s.face < 2 ? [1, 2] : s.face < 4 ? [0, 2] : [0, 1], bk = M.blocks[s.block], ln = FEM.supLine(M, s), nrm = s.face >> 1;
+      return `<div class="row two"><label class="f"><span>Garis sejajar sumbu</span><select data-p="sups.${i}.ldir" data-n data-r>${[0, 1].map(t => `<option value="${t}" ${pa[t] === ln.along ? 'selected' : ''}>${AXN[pa[t]]}</option>`).join('')}</select></label>
+      <label class="f"><span>Posisi di ${AXN[ln.perp]} <i>mm</i></span><input type="number" step="any" min="0" data-p="sups.${i}.lpos" value="${isFinite(s.lpos) && s.lpos !== null ? s.lpos : ''}" placeholder="tengah (${fmt(bk[['lx', 'ly', 'lz'][ln.perp]] / 2)})"></label></div>
+      <p class="note">${s.type === 'pin' ? `Sendi: semua node di garis itu U1 = U2 = U3 = 0. Muka bebas berputar terhadap garis.` : `Rol: di garis itu hanya U${nrm + 1} (${AXN[nrm]}, tegak lurus muka) dan U${ln.along + 1} (${AXN[ln.along]}, searah garis) = 0. Bebas bergeser arah ${AXN[ln.perp]} dan bebas berputar.`} Posisi diukur dari sudut terkecil blok; kosongkan untuk di tengah.</p>`; })()
+    : s.type === 'fix' ? `<div class="faces">${chk(`sups.${i}.u1`, 'U1 (X)')}${chk(`sups.${i}.u2`, 'U2 (Y)')}${chk(`sups.${i}.u3`, 'U3 (Z)')}</div><p class="note">Seluruh muka dikekang, jadi rotasi ikut tertahan (jepit). Lepas centang untuk kekang sebagian.</p>`
       : `<div class="row two">${num(`sups.${i}.kn`, 'k normal', 'N/mm³', 'min="0"')}${num(`sups.${i}.kt`, 'k geser', 'N/mm³', 'min="0"')}</div>${chk(`sups.${i}.nt`, 'Tanpa tarik (pelat boleh terangkat)')}<p class="note">1 N/mm³ = 1000 MPa/m = 10⁶ kN/m³. Tanpa centang, pegas ikut menahan tarik.</p>`}</div>`).join('');
   $('loads').innerHTML = M.loads.map((l, i) => { const pa = l.face < 2 ? [1, 2] : l.face < 4 ? [0, 2] : [0, 1];
     return `<div class="card" role="group" aria-label="Beban ${i + 1}"><div class="hd"><b style="flex:1;font-size:.84rem">Beban ${i + 1}</b><button type="button" class="ic" data-del="loads.${i}" aria-label="Hapus beban ${i + 1}">×</button></div>
@@ -2689,7 +2704,9 @@ function exportInp() {
   for (let n = 0; n < mesh.nn; n++) if (mesh.used[n]) o.push(`${n + 1}, ${X[n * 3]}, ${X[n * 3 + 1]}, ${X[n * 3 + 2]}`);
   const usedM = [...new Set(mesh.emat)];
   usedM.forEach(mt => { o.push(`*ELEMENT, TYPE=${M.elem}, ELSET=M${mt + 1}`); for (let e = 0; e < mesh.nel; e++) if (mesh.emat[e] === mt) o.push((e + 1) + ', ' + Array.from(mesh.conn.subarray(e * 8, e * 8 + 8), n => n + 1).join(', ')); });
-  const bnd = []; M.sups.forEach((s, i) => { if (s.type !== 'fix') return; const ns = [...new Set(FEM.region(M, mesh, s.block, s.face).q)].map(n => n + 1).sort((a, b) => a - b); if (!ns.length) return; o.push(`*NSET, NSET=SUP${i + 1}`); chunk(ns); ['u1', 'u2', 'u3'].forEach((k, d) => { if (s[k]) bnd.push(`SUP${i + 1}, ${d + 1}, ${d + 1}`); }); });
+  const bnd = []; M.sups.forEach((s, i) => { if (s.type === 'spring') return; let ns = [...new Set(FEM.region(M, mesh, s.block, s.face).q)], dofs = [s.u1, s.u2, s.u3];
+    if (s.type === 'pin' || s.type === 'roller') { const ln = FEM.supLine(M, s); ns = ns.filter(n => Math.abs(X[n * 3 + ln.perp] - ln.at) < 1e-6 * (Math.abs(ln.at) + 1) + 1e-6); dofs = s.type === 'pin' ? [1, 1, 1] : [0, 1, 2].map(d => d === ln.normal || d === ln.along); }
+    ns = ns.map(n => n + 1).sort((a, b) => a - b); if (!ns.length) return; o.push(`*NSET, NSET=SUP${i + 1}`); chunk(ns); dofs.forEach((on, d) => { if (on) bnd.push(`SUP${i + 1}, ${d + 1}, ${d + 1}`); }); });
   const grp = new Map(); for (let i = 0; i < bcs.ks.length; i++) if (bcs.ks[i] > 0) { const k = (i % 3 + 1) + '|' + bcs.ks[i].toPrecision(8); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(Math.floor(i / 3) + 1); }
   let eid = mesh.nel, gi = 0; grp.forEach((ns, k) => { const [d, kv] = k.split('|'); gi++; o.push(`*ELEMENT, TYPE=SPRING1, ELSET=SPR${gi}`); ns.forEach(n => o.push(`${++eid}, ${n}`)); o.push(`*SPRING, ELSET=SPR${gi}`, d, kv); });
   usedM.forEach(mt => { const m = M.mats[mt]; o.push(`*MATERIAL, NAME=MAT${mt + 1}`, '*ELASTIC', `${m.E}, ${m.nu}`, '*DENSITY', `${m.rho * 1e-12}`, `*SOLID SECTION, ELSET=M${mt + 1}, MATERIAL=MAT${mt + 1}`); });
@@ -2748,7 +2765,8 @@ async function buildReport() {
   M.checks.forEach((c, i) => { const x = chkRes[i]; if (!x || x.error) return; const w = x.rows.reduce((a, b) => b.dc > a.dc ? b : a, x.rows[0]); sumRows.push(['5', `${esc(M.blocks[c.block].name)}: RC ${CTYPE[c.type][1].toLowerCase()} check`, `Governing D/C = ${dcTxt(w.dc)} (${w.en.split(' (')[0].split(' @')[0]})`, w.dc <= 1 ? 'OK' : 'Not adequate']); });
   if (r.theory) r.theory.rows.forEach(([n0, a, t, en]) => sumRows.push([String(nRC), 'Hand-calculation check', `${en || n0}: FEM ${fmt(a)} vs ${fmt(t)}`, `${((a - t) / t * 100).toFixed(1)} %`]));
   let used = 0; for (let n = 0; n < mesh.nn; n++) used += mesh.used[n];
-  const supTxt = s => s.type === 'spring' ? `Winkler spring: k<sub>n</sub> = ${fmt(s.kn)} N/mm³, k<sub>t</sub> = ${fmt(s.kt)} N/mm³${s.nt ? ', no tension' : ''}` : (['u1', 'u2', 'u3'].filter(k => s[k]).map(k => k.toUpperCase()).join(', ') || 'none') + ' = 0';
+  const lineTxt = s => { const ln = FEM.supLine(M, s), b = M.blocks[s.block]; return `line along ${AXN[ln.along]} at ${AXN[ln.perp]} = ${fmt(ln.at - b[['x0', 'y0', 'z0'][ln.perp]])} mm`; };
+  const supTxt = s => s.type === 'pin' ? `Pin, ${lineTxt(s)}: U1 = U2 = U3 = 0, rotation free` : s.type === 'roller' ? `Roller, ${lineTxt(s)}: U${(s.face >> 1) + 1} and U${FEM.supLine(M, s).along + 1} = 0, free to slide and rotate` : s.type === 'spring' ? `Winkler spring: k<sub>n</sub> = ${fmt(s.kn)} N/mm³, k<sub>t</sub> = ${fmt(s.kt)} N/mm³${s.nt ? ', no tension' : ''}` : (['u1', 'u2', 'u3'].filter(k => s[k]).map(k => k.toUpperCase()).join(', ') || 'none') + ' = 0';
   const fig = (f, i) => `<figure><div class="fig"><img src="${f.url}" alt="">${f.lg ? `<div class="lg"><div class="sw">${f.lg.cols.slice().reverse().map(c => `<i style="background:${c}"></i>`).join('')}</div><div class="lv">${[6, 5, 4, 3, 2, 1, 0].map(k => `<span>${fmt(f.lg.lo + (f.lg.hi - f.lg.lo) * k / 6)}</span>`).join('')}</div></div>` : ''}</div><figcaption>Figure ${i + 1}. ${f.cap}</figcaption></figure>`;
   $('report').innerHTML = `
   <div class="top"><div><h1>Structural FEM Calculation</h1><p>3D linear static analysis, solid elements</p></div><div class="r">${e(mt.docno)}<br>Rev. ${e(mt.rev)}<br>${date}</div></div>
@@ -2855,15 +2873,16 @@ function chkReportHTML(tbl, startNo) {
 const NEW = {
   blocks: () => { const l = M.blocks[M.blocks.length - 1]; return l ? Object.assign(clone(l), { name: 'Blok ' + (M.blocks.length + 1), x0: l.x0 + l.lx, dT: 0, dTg: 0 }) : blk('Blok 1', 0, 0, 0, 1000, 200, 200, 0); },
   mats: () => ({ name: 'Material ' + (M.mats.length + 1), type: 'steel', E: 200000, nu: .3, rho: 7850, fs: 345, alpha: 1.2e-5 }),
-  sups: () => fixS(0, 4), loads: () => load(0, 5, 0, 0, -10)
+  sups: () => Object.assign(fixS(0, 4), { lpos: null }), loads: () => load(0, 5, 0, 0, -10)
 };
 $('tplGrid').innerHTML = TPL_META.map(g => `<h4>${g[0]}</h4><div class="tgrid">${g[1].map(t => `<button type="button" class="tcard" data-preset="${t[0]}"><b>${t[1]}</b><span>${t[2]}</span></button>`).join('')}</div>`).join('');
 $('tplGrid').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return; $('tpl').close(); loadModel(TEMPLATES[b.dataset.preset](), b.dataset.preset); });
 $('btnTpl').addEventListener('click', () => $('tpl').showModal());
 $('left').addEventListener('input', e => {
   const el = e.target, p = el.dataset.p; if (!p) return;
-  setP(p, el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseFloat(el.value) : el.hasAttribute('data-n') ? +el.value : el.value);
+  setP(p, el.type === 'checkbox' ? el.checked : el.type === 'number' ? (/\.lpos$/.test(p) && el.value === '' ? null : parseFloat(el.value)) : el.hasAttribute('data-n') ? +el.value : el.value);
   if (/\.(block|face|type|patch)$/.test(p) && !/^mats/.test(p)) markPreset(null);
+  if (/^sups\.\d+\.(block|face)$/.test(p)) { const s = M.sups[+p.split('.')[1]]; s.ldir = undefined; s.lpos = null; }
   if (el.hasAttribute('data-r')) renderLists();
   if (el.type !== 'text') rebuild(/^blocks/.test(p));
 });
